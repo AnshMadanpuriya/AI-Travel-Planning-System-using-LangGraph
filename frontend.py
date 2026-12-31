@@ -1,537 +1,529 @@
-"""Streamlit interface for VoyageGraph MCP."""
+"""VoyageGraph travel workspace — structured snapshots and conversational refinement."""
 
 from __future__ import annotations
 
-import re
+import copy
+import json
+import os
 import sys
+import uuid
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import streamlit as st
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-SRC_DIR = PROJECT_ROOT / "src"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from travel_planner import plan_trip_sync  # noqa: E402
 from travel_planner.config import Settings  # noqa: E402
-
-st.set_page_config(
-    page_title="VoyageGraph MCP",
-    page_icon="✦",
-    layout="wide",
-    initial_sidebar_state="expanded",
+from travel_planner.workspace import (  # noqa: E402
+    Task,
+    TripBrief,
+    fetch_evidence_sync,
+    synthesize_itinerary_sync,
+    trip_tasks,
 )
 
+st.set_page_config(page_title="VoyageGraph | Trip studio", page_icon="✦", layout="wide")
 st.markdown(
     """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
-
-:root {
-  --ink: #10213b;
-  --muted: #65758b;
-  --paper: #f7f5ef;
-  --card: rgba(255,255,255,.92);
-  --line: #dce4e8;
-  --teal: #0e766e;
-  --teal-dark: #075c57;
-  --coral: #ff785a;
-}
-
-html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
-.stApp {
-  background:
-    radial-gradient(circle at 8% 2%, rgba(255,120,90,.14), transparent 28rem),
-    radial-gradient(circle at 95% 12%, rgba(14,118,110,.14), transparent 30rem),
-    var(--paper);
-  color: var(--ink);
-}
-.block-container { max-width: 1180px; padding-top: 1.4rem; padding-bottom: 4rem; }
-
-.hero {
-  position: relative;
-  overflow: hidden;
-  padding: 3.2rem 3.5rem;
-  border-radius: 28px;
-  background: linear-gradient(125deg, #0a2f3d 0%, #0e5f5b 58%, #159084 100%);
-  color: white;
-  box-shadow: 0 28px 70px rgba(14,57,68,.20);
-  margin-bottom: 1.5rem;
-}
-.hero:after {
-  content: "";
-  position: absolute;
-  width: 360px;
-  height: 360px;
-  border-radius: 50%;
-  right: -100px;
-  top: -170px;
-  background: rgba(255,255,255,.10);
-  border: 1px solid rgba(255,255,255,.14);
-}
-.eyebrow {
-  display: inline-flex;
-  gap: .45rem;
-  align-items: center;
-  padding: .42rem .75rem;
-  border: 1px solid rgba(255,255,255,.28);
-  background: rgba(255,255,255,.10);
-  border-radius: 999px;
-  font-size: .78rem;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-.hero h1 {
-  position: relative;
-  z-index: 2;
-  font-family: 'Manrope', sans-serif;
-  font-size: clamp(2.35rem, 5vw, 4.2rem);
-  line-height: 1.02;
-  letter-spacing: -.055em;
-  margin: 1rem 0 .7rem;
-  max-width: 760px;
-}
-.hero p { position: relative; z-index: 2; color: #d8f5ef; max-width: 700px; font-size: 1.05rem; }
-.accent { color: #ffb59f; }
-
-.feature-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: .8rem; margin: 1rem 0 1.8rem; }
-.feature-card {
-  background: var(--card);
-  border: 1px solid rgba(191,205,210,.8);
-  border-radius: 16px;
-  padding: 1rem 1.05rem;
-  box-shadow: 0 8px 24px rgba(39,61,78,.06);
-}
-.feature-card b { display: block; color: var(--ink); margin-bottom: .18rem; }
-.feature-card span { color: var(--muted); font-size: .83rem; }
-
-.section-title { font-family: 'Manrope', sans-serif; font-size: 1.35rem; font-weight: 800; color: var(--ink); margin: .5rem 0 .25rem; }
-.section-copy { color: var(--muted); margin-bottom: 1.1rem; }
-
-[data-testid="stForm"] {
-  background: rgba(255,255,255,.78);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: 1.25rem 1.35rem 1.4rem;
-  box-shadow: 0 18px 45px rgba(39,61,78,.07);
-}
-.stTextInput input, .stNumberInput input, .stTextArea textarea,
-[data-baseweb="select"] > div, [data-baseweb="input"] > div {
-  background: white !important;
-  border-color: #cfdadd !important;
-  border-radius: 11px !important;
-}
-.stTextInput input:focus, .stTextArea textarea:focus { border-color: var(--teal) !important; }
-.stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {
-  min-height: 46px;
-  border-radius: 12px !important;
-  border: 1px solid var(--teal) !important;
-  background: var(--teal) !important;
-  color: white !important;
-  font-weight: 700 !important;
-  transition: all .2s ease;
-}
-.stButton > button:hover, .stFormSubmitButton > button:hover, .stDownloadButton > button:hover {
-  background: var(--teal-dark) !important;
-  transform: translateY(-1px);
-}
-
-[data-testid="stMetric"] {
-  background: white;
-  border: 1px solid var(--line);
-  padding: .9rem 1rem;
-  border-radius: 14px;
-}
-.answer-card {
-  background: white;
-  border: 1px solid var(--line);
-  border-left: 5px solid var(--teal);
-  border-radius: 18px;
-  padding: 1.25rem 1.5rem .9rem;
-  box-shadow: 0 18px 45px rgba(39,61,78,.07);
-}
-.st-key-answer_card {
-  background: white;
-  border: 1px solid var(--line);
-  border-left: 5px solid var(--teal);
-  border-radius: 18px;
-  padding: .6rem 1.2rem;
-  box-shadow: 0 18px 45px rgba(39,61,78,.07);
-}
-.small-note { color: var(--muted); font-size: .82rem; }
-
-section[data-testid="stSidebar"] { background: #0b2631; border-right: 0; }
-section[data-testid="stSidebar"] * { color: #e8f5f3; }
-section[data-testid="stSidebar"] hr { border-color: rgba(255,255,255,.13); }
-.status-row {
-  display:flex; justify-content:space-between; gap:.6rem;
-  padding:.52rem .65rem; margin:.35rem 0;
-  border-radius:10px; background:rgba(255,255,255,.06);
-  font-size:.82rem;
-}
-.status-on { color:#83e6bf !important; font-weight:700; }
-.status-off { color:#ffb59f !important; font-weight:700; }
-
-@media (max-width: 850px) {
-  .feature-grid { grid-template-columns: repeat(2,1fr); }
-  .hero { padding: 2.2rem 1.6rem; border-radius: 20px; }
-}
-</style>
-""",
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
+    .stApp {background:#f7f7f2;color:#21392e;font-family:'DM Sans',sans-serif;}
+    .block-container {max-width:1250px;padding-top:2rem;padding-bottom:4rem;}
+    [data-testid="stSidebar"] {background:#e9eee5;border-right:1px solid #d7ded2;}
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {color:#244335;}
+    h1,h2,h3 {color:#21392e;letter-spacing:-.035em;}
+    .masthead {background:#133b2e;padding:clamp(1.5rem,4vw,3.4rem);
+        border-radius:22px;color:#f7f4e8;margin-bottom:1.7rem;}
+    .masthead h1 {color:#f7f4e8;font-family:'Playfair Display',Georgia,serif;
+        font-size:clamp(2.2rem,5vw,4.4rem);font-weight:600;line-height:1.08;
+        max-width:780px;margin:.3rem 0 .8rem;}
+    .masthead p {max-width:650px;color:#d5e6d8;font-size:1.06rem;margin:0;}
+    .masthead .kicker {font-size:.76rem;letter-spacing:.15em;text-transform:uppercase;color:#c8d9ae;}
+    [data-testid="stForm"],[data-testid="stVerticalBlockBorderWrapper"] {
+        background:#fff;border:1px solid #dce2d7;border-radius:16px;}
+    [data-testid="stForm"] {padding:1rem 1.2rem;}
+    button[kind="primary"],[data-testid="stFormSubmitButton"] button {
+        background:#286044 !important;color:white!important;border:0!important;border-radius:10px!important;}
+    [data-testid="stMetric"] {background:#fff;border:1px solid #dce2d7;padding:1rem;border-radius:14px;}
+    [data-testid="stDataFrame"] {border-radius:10px;}
+    .stTabs [data-baseweb="tab-list"] {gap:18px;}
+    .stTabs [data-baseweb="tab"] {font-weight:600;}
+    </style>
+    """,
     unsafe_allow_html=True,
 )
-
-
-def build_query(
-    origin: str,
-    destination: str,
-    departure: date,
-    return_date: date,
-    travelers: int,
-    budget: int,
-    interests: list[str],
-    style: str,
-    notes: str,
-) -> str:
-    days = (return_date - departure).days + 1
-    interest_text = ", ".join(interests) if interests else "sightseeing and local food"
-    return (
-        f"Plan a complete {days}-day {style.lower()} trip from {origin} to {destination} "
-        f"for {travelers} adult traveler(s). Depart on {departure.isoformat()} and return on "
-        f"{return_date.isoformat()}. Total trip budget is approximately INR {budget:,}. "
-        f"Interests: {interest_text}. Search outbound and return flights, suitable hotels, weather, "
-        f"a realistic day-by-day itinerary, and a transparent budget. Additional preferences: "
-        f"{notes.strip() or 'none'}."
-    )
-
-
-def destination_slug(destination: str) -> str:
-    """Create a safe, readable download filename component."""
-
-    slug = re.sub(r"[^a-z0-9]+", "-", destination.casefold()).strip("-")
-    return slug or "trip"
-
-
-def render_tool_trace(tool_trace: list[dict]) -> None:
-    if not tool_trace:
-        st.info("The agent answered without calling a tool.")
-        return
-    for index, item in enumerate(tool_trace, 1):
-        icon = "✓" if item["status"] == "success" else "!"
-        st.markdown(f"**{icon} {index}. `{item['tool']}` — {item['status']}**")
-        st.json(item["arguments"], expanded=False)
-        if "result" in item:
-            st.json(item["result"], expanded=False)
-
-
-def build_download(record: dict, follow_ups: list[dict]) -> str:
-    sections = [
-        "# VoyageGraph Travel Plan",
-        f"**Request:** {record['query']}",
-        "---",
-        record["answer"],
-    ]
-    if follow_ups:
-        sections.extend(["---", "## Follow-up planning"])
-        for item in follow_ups:
-            sections.extend([f"### {item['question']}", item["answer"]])
-    sections.extend(
-        [
-            "---",
-            "Generated with an MCP-powered AI agent. Verify prices and availability before booking.",
-        ]
-    )
-    return "\n\n".join(sections) + "\n"
-
-
-if "vg_plan" not in st.session_state:
-    st.session_state.vg_plan = None
-if "vg_history" not in st.session_state:
-    st.session_state.vg_history = []
-if "vg_follow_ups" not in st.session_state:
-    st.session_state.vg_follow_ups = []
-
-
 settings = Settings.from_env()
-with st.sidebar:
-    st.markdown("## ✦ VoyageGraph")
-    st.caption("MCP-powered travel intelligence")
-    st.markdown("---")
-    st.markdown("### Service readiness")
-    for label, ready in settings.capability_status().items():
-        status_class = "status-on" if ready else "status-off"
-        status_text = "Ready" if ready else "Add key"
-        st.markdown(
-            f"<div class='status-row'><span>{label}</span><span class='{status_class}'>{status_text}</span></div>",
-            unsafe_allow_html=True,
-        )
-    st.markdown("---")
-    st.markdown("### Agent route")
-    st.caption("Understand → choose MCP tools → verify results → compose plan")
-    st.markdown("### Safety")
-    st.caption("Prices and availability are snapshots. Always verify before payment.")
+today = date.today()
+for name, default in {
+    "active_trip": None,
+    "saved_trips": [],
+    "live_results": {},
+    "refinements": [],
+}.items():
+    if name not in st.session_state:
+        st.session_state[name] = default
 
-st.markdown(
-    """
-<section class="hero">
-  <div class="eyebrow">✦ LangGraph × Model Context Protocol</div>
-  <h1>Plan less.<br><span class="accent">Travel smarter.</span></h1>
-  <p>One agent discovers the right MCP tools for live flights, stays, weather, local research,
-  itinerary design, and budget planning—then turns the evidence into one practical trip plan.</p>
-</section>
-<div class="feature-grid">
-  <div class="feature-card"><b>✈ Live route search</b><span>Google Flights snapshots via SerpApi</span></div>
-  <div class="feature-card"><b>⌂ Stay discovery</b><span>Comparable hotel options and rates</span></div>
-  <div class="feature-card"><b>☀ Weather aware</b><span>Open-Meteo current and forecast data</span></div>
-  <div class="feature-card"><b>⌁ MCP transparent</b><span>Inspect every tool used by the agent</span></div>
-</div>
-""",
-    unsafe_allow_html=True,
-)
 
-plan_tab, architecture_tab = st.tabs(["Plan a trip", "How it works"])
-
-with plan_tab:
-    st.markdown("<div class='section-title'>Build your trip brief</div>", unsafe_allow_html=True)
+def hero(title: str, subtitle: str) -> None:
+    # All supplied copy is a static application constant, never provider or user HTML.
     st.markdown(
-        "<div class='section-copy'>Exact dates and cities produce the most useful live results.</div>",
+        f'<div class="masthead"><div class="kicker">VoyageGraph · Travel studio</div>'
+        f"<h1>{title}</h1><p>{subtitle}</p></div>",
         unsafe_allow_html=True,
     )
 
-    with st.form("trip_form", clear_on_submit=False):
-        city_left, city_right = st.columns(2)
-        with city_left:
-            origin = st.text_input("From", value="Indore", placeholder="City or IATA code")
-        with city_right:
-            destination = st.text_input("To", value="Goa", placeholder="Destination city")
 
-        date_left, date_right, traveler_col = st.columns([1, 1, 0.8])
-        default_departure = date.today() + timedelta(days=7)
-        with date_left:
-            departure = st.date_input("Departure", value=default_departure, min_value=date.today())
-        with date_right:
-            return_date = st.date_input(
-                "Return", value=default_departure + timedelta(days=4), min_value=date.today()
-            )
-        with traveler_col:
-            travelers = st.number_input("Adults", min_value=1, max_value=9, value=2)
+def label(value) -> str:
+    return str(value) if value is not None and value != "" else "Not provided"
 
-        pref_left, pref_right = st.columns(2)
-        with pref_left:
-            style = st.selectbox(
-                "Travel style", ["Comfort", "Budget", "Premium", "Backpacking", "Family"]
-            )
-        with pref_right:
-            budget = st.number_input(
-                "Approx. total budget (INR)",
-                min_value=5_000,
-                max_value=10_000_000,
-                value=80_000,
-                step=5_000,
-            )
 
+def money(value) -> str:
+    return f"₹{value:,.0f}" if isinstance(value, (int, float)) else label(value)
+
+
+def source_caption(data: dict) -> None:
+    if data.get("source"):
+        st.caption(f"{data['source']} · Checked: {label(data.get('checked_at_utc'))}")
+    note = data.get("verification_note") or data.get("note")
+    if note:
+        st.caption(note)
+
+
+def safe_link(url) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parsed = urlsplit(url)
+        return parsed.scheme == "https" and bool(parsed.hostname) and not parsed.username
+    except ValueError:
+        return False
+
+
+def render_evidence(item: dict) -> None:
+    data = item["result"]
+    if item["status"] != "success":
+        st.warning(data.get("error", "No results verified."))
+        return
+    source_caption(data)
+    if item["tool"] == "search_flights":
+        for offer in data.get("offers", []):
+            with st.container(border=True):
+                left, right = st.columns([3, 1])
+                left.write(
+                    "**" + ", ".join(offer.get("airlines") or ["Airline not provided"]) + "**"
+                )
+                start, end = offer.get("departure") or {}, offer.get("arrival") or {}
+                left.write(f"{label(start.get('id'))} → {label(end.get('id'))}")
+                left.caption(
+                    f"{label(start.get('time'))} → {label(end.get('time'))} · "
+                    f"{label(offer.get('stops'))} stops · {label(offer.get('duration_minutes'))} min"
+                )
+                right.metric("Reported fare", money(offer.get("price_inr")))
+        if not data.get("offers"):
+            st.info("No flight offers returned for these dates.")
+    elif item["tool"] == "search_hotels":
+        for hotel in data.get("hotels", []):
+            with st.container(border=True):
+                left, right = st.columns([3, 1])
+                left.subheader(label(hotel.get("name")))
+                left.caption(
+                    f"Rating: {label(hotel.get('rating'))} · Reviews: {label(hotel.get('reviews'))}"
+                )
+                left.write(", ".join(hotel.get("amenities") or []) or "Amenities not provided.")
+                right.metric("Nightly rate", label(hotel.get("nightly_rate")))
+                right.caption(f"Total: {label(hotel.get('total_rate'))}")
+        if not data.get("hotels"):
+            st.info("No hotel offers returned for these dates.")
+    elif item["tool"] == "get_weather_forecast":
+        location = data.get("location", {})
+        st.subheader(f"{label(location.get('name'))}, {label(location.get('country'))}")
+        current = data.get("current") or {}
+        if current:
+            st.metric("Current temperature", f"{label(current.get('temperature_2m'))} °C")
+        forecast = data.get("forecast") or []
+        if forecast:
+            st.dataframe(forecast, hide_index=True, use_container_width=True)
+        else:
+            st.info("No forecast dates returned.")
+    elif item["tool"] == "search_destination_guides":
+        for result in data.get("results", []):
+            with st.container(border=True):
+                st.subheader(label(result.get("title")))
+                st.text(label(result.get("snippet")))
+                if safe_link(result.get("url")):
+                    st.link_button("Read source", result["url"])
+        if not data.get("results"):
+            st.info("No research results returned.")
+    elif item["tool"] == "search_local_places":
+        points = []
+        for place in data.get("places", []):
+            with st.container(border=True):
+                st.subheader(label(place.get("name")))
+                st.write(label(place.get("address")))
+                st.caption(
+                    f"Rating: {label(place.get('rating'))} · Reviews: {label(place.get('reviews'))}"
+                )
+            coords = place.get("coordinates") or {}
+            lat, lon = coords.get("latitude"), coords.get("longitude")
+            if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+                if -90 <= lat <= 90 and -180 <= lon <= 180:
+                    points.append({"lat": lat, "lon": lon})
+        if points:
+            st.map(points)
+        if not data.get("places"):
+            st.info("No places returned.")
+    elif item["tool"] == "get_driving_route":
+        start, end = data["origin"], data["destination"]
+        a, b = st.columns(2)
+        a.metric("Road distance", f"{data['distance_km']} km")
+        b.metric("Modelled duration", f"{data['duration_minutes']} min")
+        st.map([{"lat": p["latitude"], "lon": p["longitude"]} for p in (start, end)])
+        st.caption("Map shows endpoints, not turn-by-turn route geometry.")
+    elif item["tool"] == "create_itinerary":
+        st.info("Editable planning skeleton — not a confirmed attraction schedule.")
+        for day in data.get("itinerary", []):
+            with st.expander(f"Day {day['day']} · {day['theme']}", expanded=day["day"] == 1):
+                for slot in ("morning", "afternoon", "evening"):
+                    st.write(f"**{slot.title()}** · {day[slot]}")
+    elif item["tool"] == "calculate_trip_budget":
+        st.metric("Estimated on-trip allocation", money(data.get("on_trip_budget_inr")))
+        split = data.get("suggested_split_inr", {})
+        if split:
+            st.bar_chart(
+                [{"Category": k.replace("_", " "), "INR": v} for k, v in split.items()],
+                x="Category",
+                y="INR",
+            )
+            st.dataframe(
+                [
+                    {"Category": key.replace("_", " ").title(), "INR": value}
+                    for key, value in split.items()
+                ],
+                hide_index=True,
+                use_container_width=True,
+            )
+        st.caption("Excludes: " + ", ".join(data.get("excludes", [])))
+    else:
+        st.json(data)
+
+
+def display_trip(record: dict) -> None:
+    brief, evidence = record["brief"], record["evidence"]
+    st.header(brief.destination)
+    st.caption(
+        f"{brief.origin} → {brief.destination} · {brief.departure:%d %b} – {brief.return_date:%d %b %Y}"
+    )
+    a, b, c = st.columns(3)
+    a.metric("Trip length", f"{brief.days} days")
+    b.metric("Total target budget", money(brief.budget_inr))
+    c.metric(
+        "MCP calls completed", f"{sum(x['status'] == 'success' for x in evidence)}/{len(evidence)}"
+    )
+    if any(x["status"] != "success" for x in evidence):
+        st.warning(
+            "Some sources are unavailable. Successful results are retained; no missing prices are invented."
+        )
+    itinerary, travel, explore, budget, trace = st.tabs(
+        ["Itinerary", "Flights & stays", "Explore & weather", "Budget & routes", "MCP evidence"]
+    )
+    groups = [
+        (itinerary, {"Itinerary"}),
+        (travel, {"Outbound", "Return", "Stays"}),
+        (explore, {"Weather", "Discovery", "Places"}),
+        (budget, {"Budget", "Route"}),
+    ]
+    for tab, agents in groups:
+        with tab:
+            if "Itinerary" in agents and record.get("draft"):
+                st.markdown("#### Personalized AI draft")
+                st.markdown(record["draft"])
+            if "Budget" in agents:
+                st.caption(
+                    "Planning assumption: 65% of target budget allocated on-trip; remaining budget is not a verified fare."
+                )
+            for item in evidence:
+                if item["agent"] in agents:
+                    st.markdown(f"#### {item['agent']}")
+                    render_evidence(item)
+    with trace:
+        for item in evidence:
+            with st.expander(f"{item['agent']} · {item['status']} · {item['elapsed_seconds']}s"):
+                st.code(item["tool"])
+                st.json(item["arguments"])
+                st.json(item["result"], expanded=False)
+    st.download_button(
+        "Export trip and evidence (JSON)",
+        json.dumps(
+            {
+                "brief": brief.query(),
+                "evidence": evidence,
+                "draft": record.get("draft"),
+                "refinements": record.get("refinements", []),
+            },
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        ),
+        "voyagegraph-trip.json",
+        mime="application/json",
+        key=f"export_{record['id']}",
+    )
+
+
+with st.sidebar:
+    st.title("VoyageGraph")
+    st.caption("Plan with source-backed data.")
+    page = st.radio(
+        "Workspace",
+        [
+            "Trip studio",
+            "Explore",
+            "Flights",
+            "Stays",
+            "Weather",
+            "Road routes",
+            "Saved trips",
+            "System",
+        ],
+        label_visibility="collapsed",
+    )
+    st.divider()
+    st.markdown("**Provider configuration**")
+    for service, ready in settings.capability_status().items():
+        st.caption(f"{'Configured' if ready else 'Key missing'} · {service}")
+    st.caption(f"{'Configured' if os.getenv('OSRM_BASE_URL') else 'Not configured'} · Road routes")
+    st.caption("Configuration status is not a live health check.")
+
+if page == "Trip studio":
+    hero(
+        "Make the journey yours.",
+        "Build a trip around your dates, interests and budget, then compare fresh travel evidence in one workspace.",
+    )
+    with st.form("trip"):
+        st.subheader("Your trip brief")
+        a, b = st.columns(2)
+        origin = a.text_input("Departure city", "Indore", max_chars=120)
+        destination = b.text_input("Destination", "Goa", max_chars=120)
+        a, b, c = st.columns([1, 1, 0.7])
+        departure = a.date_input("Depart", today + timedelta(days=7), min_value=today)
+        end = b.date_input("Return", today + timedelta(days=11), min_value=today)
+        travelers = c.number_input("Travelers", 1, 9, 2)
+        a, b = st.columns(2)
+        total = a.number_input("Total target budget (INR)", 1000, 10_000_000, 80_000, step=1000)
+        pace = b.selectbox("Travel pace", ["Balanced", "Relaxed", "Active"])
         interests = st.multiselect(
-            "Interests",
+            "What do you enjoy?",
             [
-                "Local food",
                 "Nature",
+                "Local food",
+                "Culture",
                 "Beaches",
                 "History",
-                "Nightlife",
-                "Adventure",
+                "Museums",
                 "Shopping",
                 "Photography",
-                "Relaxation",
             ],
-            default=["Local food", "Nature"],
+            default=["Nature", "Local food"],
         )
         notes = st.text_area(
-            "Preferences or constraints",
-            placeholder="Example: direct flights preferred, vegetarian food, avoid rushed mornings",
-            height=90,
+            "Additional preferences",
+            max_chars=1000,
+            placeholder="E.g. vegetarian meals, accessible places",
         )
-        submitted = st.form_submit_button(
-            "Create verified travel plan  →", use_container_width=True
+        road = st.checkbox("Also compare a road route (requires configured OSRM)")
+        ai_draft = st.checkbox(
+            "Create personalized AI itinerary using fetched evidence",
+            value=bool(settings.groq_api_key),
+            disabled=not bool(settings.groq_api_key),
         )
-
-    if submitted:
-        if not origin.strip() or not destination.strip():
-            st.error("Please enter both origin and destination.")
-        elif origin.strip().casefold() == destination.strip().casefold():
-            st.error("Origin and destination must be different.")
-        elif return_date <= departure:
-            st.error("Return date must be after the departure date.")
-        elif (return_date - departure).days + 1 > 30:
-            st.error("Please keep the trip within 30 days.")
-        else:
-            query = build_query(
+        create = st.form_submit_button("Build my trip", use_container_width=True)
+    if create:
+        try:
+            brief = TripBrief(
                 origin,
                 destination,
                 departure,
-                return_date,
+                end,
                 int(travelers),
-                int(budget),
-                interests,
-                style,
+                int(total),
+                ", ".join(interests) or "Sightseeing",
+                pace,
                 notes,
+                road,
             )
-            try:
-                with st.status("VoyageGraph is coordinating MCP tools…", expanded=True) as status:
-                    st.write("Reading the trip brief")
-                    st.write("Discovering available MCP tools")
-                    st.write("Checking sources together; planning budget is about 55 seconds.")
-                    result = plan_trip_sync(query)
-                    status.update(
-                        label="Partial results available"
-                        if result.partial
-                        else "Travel plan ready",
-                        state="complete",
-                        expanded=False,
-                    )
-
-                st.session_state.vg_plan = {
-                    "query": query,
-                    "answer": result.answer,
-                    "tool_trace": result.tool_trace,
-                    "destination": destination,
-                    "days": (return_date - departure).days + 1,
-                    "partial": result.partial,
-                    "elapsed_seconds": result.elapsed_seconds,
-                }
-                st.session_state.vg_history = [
-                    {"role": "user", "content": query},
-                    {"role": "assistant", "content": result.answer},
-                ]
-                st.session_state.vg_follow_ups = []
-            except RuntimeError as error:
-                st.error(str(error))
-                st.info(
-                    "Copy `.env.example` to `.env`, add `GROQ_API_KEY`, then restart Streamlit."
-                )
-            except Exception as error:
-                st.error(f"The planner could not complete this request: {error}")
-
-    record = st.session_state.vg_plan
+            tasks = trip_tasks(brief)
+        except ValueError as error:
+            st.error(str(error))
+        else:
+            with st.spinner("Independent LangGraph agents are checking MCP sources…"):
+                evidence = fetch_evidence_sync(tasks)
+            draft = None
+            if ai_draft:
+                with st.spinner("Writing a personalized itinerary from the evidence…"):
+                    try:
+                        draft = synthesize_itinerary_sync(brief, evidence)
+                    except Exception:
+                        st.warning(
+                            "AI draft unavailable. The source-backed results are still available."
+                        )
+            st.session_state.active_trip = {
+                "brief": brief,
+                "evidence": evidence,
+                "id": uuid.uuid4().hex,
+                "refinements": [],
+                "draft": draft,
+            }
+    record = st.session_state.active_trip
     if record:
-        st.caption(f"Planning completed in {record.get('elapsed_seconds', 0):.1f} seconds.")
-        if record.get("partial"):
-            st.warning(
-                "Some checks could not be completed. Review the missing checks before using this plan."
-            )
-        tool_count = len(record["tool_trace"])
-        success_count = sum(item["status"] == "success" for item in record["tool_trace"])
-        m1, m2, m3 = st.columns(3)
-        m1.metric("MCP calls", tool_count)
-        m2.metric("Completed calls", success_count)
-        m3.metric("Trip length", f"{record['days']} days")
-
-        st.markdown("<div class='section-title'>Your travel plan</div>", unsafe_allow_html=True)
-        with st.container(border=False, key="answer_card"):
-            st.markdown(record["answer"])
-
-        if st.session_state.vg_follow_ups:
-            st.markdown("#### Follow-up planning")
-            for item in st.session_state.vg_follow_ups:
-                with st.chat_message("user"):
-                    st.write(item["question"])
-                with st.chat_message("assistant"):
-                    if item.get("partial"):
-                        st.warning("This update has incomplete checks.")
-                    st.markdown(item["answer"])
-                    with st.expander("Tools used for this follow-up"):
-                        render_tool_trace(item["tool_trace"])
-
-        download_text = build_download(record, st.session_state.vg_follow_ups)
-        action_left, action_middle, action_right = st.columns([1, 1, 2])
-        with action_left:
-            st.download_button(
-                "Download plan",
-                data=download_text,
-                file_name=f"voyagegraph-{destination_slug(record['destination'])}.md",
-                mime="text/markdown",
-                use_container_width=True,
-            )
-        with action_middle:
-            if st.button("Start new plan", use_container_width=True):
-                st.session_state.vg_plan = None
-                st.session_state.vg_history = []
-                st.session_state.vg_follow_ups = []
-                st.rerun()
-        with action_right:
-            with st.expander("Inspect initial MCP activity"):
-                render_tool_trace(record["tool_trace"])
-
-        st.markdown("#### Refine this plan")
-        st.caption("Ask about alternatives, budget changes, timings, or a less rushed itinerary.")
-        with st.form("follow_up_form", clear_on_submit=True):
-            follow_up = st.text_input(
-                "Follow-up question",
-                placeholder="Example: Replace day 3 with a quieter nature experience",
-                label_visibility="collapsed",
-            )
-            ask_follow_up = st.form_submit_button("Ask VoyageGraph", use_container_width=True)
-
-        if ask_follow_up:
-            if not follow_up.strip():
-                st.warning("Enter a follow-up question first.")
-            else:
+        st.divider()
+        display_trip(record)
+        if st.button("Save trip in this session", use_container_width=True):
+            st.session_state.saved_trips = [
+                x for x in st.session_state.saved_trips if x["id"] != record["id"]
+            ] + [copy.deepcopy(record)]
+            st.success("Saved for this browser session.")
+        st.subheader("Refine with the AI planner")
+        st.caption(
+            "Optional Groq-powered conversational planner; may perform additional MCP searches."
+        )
+        for update in record["refinements"]:
+            st.write("**You:** " + update["question"])
+            st.markdown(update["answer"])
+        with st.form("refine", clear_on_submit=True):
+            question = st.text_input("What would you change?", max_chars=600)
+            ask = st.form_submit_button("Refine plan", disabled=not bool(settings.groq_api_key))
+        if ask and question.strip():
+            history = [{"role": "user", "content": record["brief"].query()}]
+            for update in record["refinements"]:
+                history.extend(
+                    [
+                        {"role": "user", "content": update["question"]},
+                        {"role": "assistant", "content": update["answer"]},
+                    ]
+                )
+            with st.spinner("Checking your refinement…"):
                 try:
-                    with st.status("Updating your plan with MCP tools…", expanded=True) as status:
-                        follow_result = plan_trip_sync(
-                            follow_up,
-                            history=st.session_state.vg_history,
-                        )
-                        status.update(
-                            label="Partial update available"
-                            if follow_result.partial
-                            else "Plan updated",
-                            state="complete",
-                            expanded=False,
-                        )
-                    st.session_state.vg_follow_ups.append(
+                    result = plan_trip_sync(question, history=history)
+                except Exception:
+                    st.error("AI refinement unavailable. Existing trip evidence is unchanged.")
+                else:
+                    record["refinements"].append(
                         {
-                            "question": follow_up.strip(),
-                            "answer": follow_result.answer,
-                            "tool_trace": follow_result.tool_trace,
-                            "partial": follow_result.partial,
+                            "question": question,
+                            "answer": result.answer,
+                            "evidence": result.tool_trace,
+                            "partial": result.partial,
                         }
                     )
-                    st.session_state.vg_history.extend(
-                        [
-                            {"role": "user", "content": follow_up.strip()},
-                            {"role": "assistant", "content": follow_result.answer},
-                        ]
-                    )
                     st.rerun()
-                except Exception as error:
-                    st.error(f"The follow-up could not be completed: {error}")
-
-with architecture_tab:
-    st.markdown(
-        "<div class='section-title'>A real MCP client/server loop</div>", unsafe_allow_html=True
-    )
+elif page == "Saved trips":
+    st.header("Saved trips")
+    st.caption("Stored only in this browser session. Export JSON to keep a permanent copy.")
+    if not st.session_state.saved_trips:
+        st.info("Create and save a trip from Trip studio first.")
+    else:
+        for record in st.session_state.saved_trips:
+            with st.expander(f"{record['brief'].destination} · {record['brief'].days} days"):
+                display_trip(record)
+elif page == "System":
+    st.header("Agent architecture")
     st.markdown(
         """
-VoyageGraph does not hard-code tool calls into the interface. The LangGraph agent asks the local
-FastMCP server which tools are available, chooses tools based on your request, executes them over
-MCP, and uses returned evidence to compose the final answer.
+        Trip brief → validated task router → parallel LangGraph agent nodes → FastMCP client
+        → MCP server → external providers → evidence reducer → travel workspace.
 
-1. **Streamlit UI** creates a precise, structured trip brief.
-2. **LangGraph agent** reasons over the request and available tool schemas.
-3. **FastMCP client** sends validated arguments to the local MCP server.
-4. **Travel tools** query flight, hotel, weather, research, itinerary, and budget services.
-5. **Grounded response** separates verified results from suggestions and booking caveats.
-
-This separation keeps the interface, agent reasoning, and external integrations independently
-testable and makes new tools easy to add.
-"""
+        Structured searches do not require an LLM. Optional conversational refinement uses
+        the original bounded Groq/LangGraph workflow. Prices, schedules and availability
+        are provider snapshots, not bookings. No trip data is sent to an LLM unless an AI draft or refinement is requested.
+        """
     )
-    st.code(
-        "UI → LangGraph agent → FastMCP client → MCP server → Travel APIs\n"
-        "                         ↑              ↓\n"
-        "                         └── tool result ┘",
-        language="text",
+    st.table(
+        [
+            {"Agent": "Flights / stays / places", "Provider": "SerpApi", "Key": "SERPAPI_API_KEY"},
+            {"Agent": "Weather", "Provider": "Open-Meteo", "Key": "None"},
+            {"Agent": "Discovery", "Provider": "Tavily", "Key": "TAVILY_API_KEY"},
+            {
+                "Agent": "Road routes",
+                "Provider": "Authorized OSRM instance",
+                "Key": "OSRM_BASE_URL",
+            },
+            {
+                "Agent": "Budget / itinerary",
+                "Provider": "Deterministic MCP functions",
+                "Key": "None",
+            },
+            {"Agent": "Conversational refinement", "Provider": "Groq", "Key": "GROQ_API_KEY"},
+        ]
     )
+else:
+    st.header(page)
+    st.caption("Search a live provider independently of the full trip workflow.")
+    tasks = []
+    with st.form(f"search_{page}"):
+        if page == "Flights":
+            a, b = st.columns(2)
+            origin = a.text_input("Origin", "Indore")
+            dest = b.text_input("Destination", "Goa")
+            depart = a.date_input("Departure", today + timedelta(days=7), min_value=today)
+            adults = b.number_input("Adults", 1, 9, 1)
+            tasks = [
+                Task(
+                    "Flights",
+                    "search_flights",
+                    {
+                        "origin": origin,
+                        "destination": dest,
+                        "departure_date": str(depart),
+                        "adults": int(adults),
+                    },
+                )
+            ]
+        elif page == "Stays":
+            dest = st.text_input("Destination", "Goa")
+            a, b = st.columns(2)
+            check_in = a.date_input("Check-in", today + timedelta(days=7), min_value=today)
+            check_out = b.date_input("Check-out", today + timedelta(days=11), min_value=today)
+            adults = a.number_input("Adults", 1, 9, 2)
+            max_price = b.number_input("Max nightly price (₹; 0 = any)", 0, 1_000_000, 0)
+            tasks = [
+                Task(
+                    "Stays",
+                    "search_hotels",
+                    {
+                        "destination": dest,
+                        "check_in_date": str(check_in),
+                        "check_out_date": str(check_out),
+                        "adults": int(adults),
+                        "max_price_per_night_inr": int(max_price),
+                    },
+                )
+            ]
+        elif page == "Explore":
+            dest = st.text_input("Destination", "Goa")
+            category = st.selectbox("Category", ["attractions", "restaurants", "parks", "museums"])
+            tasks = [
+                Task("Places", "search_local_places", {"destination": dest, "category": category}),
+                Task(
+                    "Discovery",
+                    "search_destination_guides",
+                    {"query": f"{category} in {dest}: visitor information and opening hours"},
+                ),
+            ]
+        elif page == "Weather":
+            dest = st.text_input("City", "Goa")
+            tasks = [Task("Weather", "get_weather_forecast", {"city": dest})]
+        elif page == "Road routes":
+            a, b = st.columns(2)
+            origin = a.text_input("Origin", "Indore")
+            dest = b.text_input("Destination", "Bhopal")
+            tasks = [Task("Route", "get_driving_route", {"origin": origin, "destination": dest})]
+        submit = st.form_submit_button("Search live data", use_container_width=True)
+    if submit:
+        with st.spinner("Calling the MCP server…"):
+            st.session_state.live_results[page] = fetch_evidence_sync(tasks)
+    for item in st.session_state.live_results.get(page, []):
+        st.subheader(item["agent"])
+        render_evidence(item)

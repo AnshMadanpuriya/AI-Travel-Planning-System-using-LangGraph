@@ -2,20 +2,22 @@
 
 VoyageGraph is a production-style travel-planning project that combines **LangGraph**, the
 **Model Context Protocol (MCP)**, **Groq**, and **Streamlit**. The agent discovers tools from a
-local FastMCP server, decides which ones a request needs, executes them, and writes a grounded
-travel plan with clear verification notes.
+local FastMCP server and returns source-backed travel evidence. The trip studio uses independent
+LangGraph nodes for structured searches, with optional Groq itinerary writing and conversational refinement.
 
 > Recommended GitHub repository name: `voyagegraph-mcp-travel-planner`
 
 ## What makes this project different
 
 - Real MCP client/server integration instead of direct Python tool imports in the agent.
-- A bounded LangGraph workflow that selects tools dynamically and preserves partial results on failure.
+- Dedicated parallel LangGraph agents for structured trips, plus the original bounded conversational workflow.
+- Multi-page travel workspace: trip studio, destination discovery, flights, stays, weather, road routes, saved trips, and system status.
+- Search snapshots appear as structured cards and maps, with source timestamps and independent failure states.
 - Live Google Flights and Google Hotels snapshots through SerpApi.
 - Current weather and forecasts through Open-Meteo, with no weather key required.
 - Current destination research through Tavily with source URLs.
 - Deterministic itinerary and budget tools for transparent calculations.
-- A responsive Streamlit interface with visible capability status and an MCP activity trace.
+- An original Streamlit travel workspace with dedicated views, capability configuration and per-agent MCP evidence.
 - In-session plan persistence with contextual follow-up questions and complete-plan downloads.
 - No PostgreSQL installation required for the default local setup.
 - Secrets excluded from Git, plus automated syntax and unit checks in GitHub Actions.
@@ -24,7 +26,10 @@ travel plan with clear verification notes.
 
 ```mermaid
 flowchart TD
-    UI["Streamlit UI"] --> AGENT["LangGraph agent"]
+    UI["Trip studio / search pages"] --> ROUTER["Validated task router"]
+    ROUTER --> AGENT["Parallel LangGraph agent nodes"]
+    UI --> CHAT["Optional conversational refinement"]
+    CHAT --> CLIENT
     CLI["Python CLI"] --> AGENT
     AGENT --> CLIENT["FastMCP client"]
     CLIENT --> SERVER["VoyageGraph MCP server"]
@@ -35,13 +40,15 @@ flowchart TD
     AGENT --> PLAN["Grounded travel plan"]
 ```
 
-The UI never calls travel providers directly. `src/travel_planner/agent.py` discovers the tool
-schemas from `mcp_server.py`, binds them to the Groq model, and runs
-`select tools → parallel MCP searches → final answer`. A normal plan uses two model requests.
+The UI never calls travel providers directly. `src/travel_planner/workspace.py` validates the brief,
+creates an explicit task per agent, and runs a LangGraph fan-out/fan-in workflow through FastMCP.
+Structured searches work without Groq; an optional single model call writes an itinerary from
+existing evidence. `src/travel_planner/agent.py` retains the original dynamic tool selection
+and two-model-request workflow for CLI and conversational refinement.
 
 The Streamlit session retains the generated plan and recent conversation so users can ask
 follow-up questions without repeating the full trip brief. It does not write conversation data to
-a database.
+a database. Saved trips are session-only; export JSON for durable copies.
 
 ## MCP tools
 
@@ -53,6 +60,8 @@ a database.
 | `search_destination_guides` | Current destination and attraction research | Tavily |
 | `create_itinerary` | Realistic day-by-day skeleton | No |
 | `calculate_trip_budget` | Transparent INR allocation | No |
+| `search_local_places` | Attractions, restaurants, parks and museums with coordinates | SerpApi |
+| `get_driving_route` | Road distance and estimated duration | Authorized OSRM endpoint |
 
 ## Project structure
 
@@ -64,6 +73,7 @@ a database.
 ├── examples/sample_queries.md      # ready-to-run prompts
 ├── src/travel_planner/
 │   ├── agent.py                    # LangGraph + MCP orchestration
+│   ├── workspace.py                # structured multi-agent graph
 │   └── config.py                   # safe environment configuration
 ├── tests/                           # offline calculations and MCP contract tests
 ├── tools/                           # compatibility wrappers
@@ -134,8 +144,10 @@ SERPAPI_API_KEY=your_serpapi_key
 TAVILY_API_KEY=your_tavily_api_key
 ```
 
-`GROQ_API_KEY` is required. SerpApi enables live flights and hotels. Tavily enables current
-destination research. The weather tool works without an API key.
+`GROQ_API_KEY` is required only for AI drafts, chat refinements and CLI. SerpApi enables live flights, hotels and places. Tavily enables current
+destination research. Weather works without an API key where network access is available. Set
+`OSRM_BASE_URL` to an authorized/self-hosted OSRM server for road searches; no public demo is used by default.
+Provider credentials are server-side only.
 
 If an API key has ever been committed to GitHub, revoke it in the provider dashboard and create a
 new one. Deleting `.env` in a later commit does not remove the old value from Git history.
@@ -188,7 +200,8 @@ Example requests are available in [`examples/sample_queries.md`](examples/sample
 
 ## Reliability and safety
 
-- A 55-second planning budget includes MCP startup; individual model calls are limited to 18 seconds.
+- The structured workspace allows up to 50 seconds for an MCP session, with 25-second per-tool waits. Optional AI writing has a separate 20-second limit. The initial budget split reserves 35% of the target for intercity travel or other costs; this is a planning assumption, not a fare quote.
+- For conversational refinement, a 55-second planning budget includes MCP startup; individual model calls are limited to 18 seconds.
   Searches run together for up to 20 seconds, reserving time for the final answer. Slow services can
   produce clearly marked partial results; a complete, verified plan within one minute is not guaranteed.
 - Output tokens, recent conversation history, and model-facing search evidence are bounded to suit
@@ -205,6 +218,10 @@ Example requests are available in [`examples/sample_queries.md`](examples/sample
 - User-generated answers are rendered as Markdown, not injected as unsafe HTML.
 - `.env`, generated plans, caches, and local environments are ignored by Git.
 - Streamlit usage telemetry is disabled in the checked-in configuration.
+
+## Upgrade details
+
+See [architecture and implementation roadmap](docs/WORKSPACE_UPGRADE.md) for workflow, provider setup, testing, and the next production milestones.
 
 ## License
 
