@@ -40,6 +40,21 @@ LLM key. To enable live provider results, fill in `.env` with your own credentia
 | OSRM_BASE_URL | Authorized/self-hosted OSRM endpoint for driving estimates |
 | Open-Meteo | No key; requires network access |
 
+### Itinerary and missing-provider behavior
+
+The planner always returns a structured itinerary with exactly the requested dates.
+AI personalization (when enabled) enriches the middle days in small JSON batches;
+invalid or truncated responses leave the complete fallback day cards intact.
+Arrival and departure days stay flexible. Places found through MCP retain their
+source, address and map link when available; other activities are suggestions,
+not verified availability. Prices and live options remain in the provider tabs.
+
+OSRM is strictly optional. Leave `OSRM_BASE_URL` blank for flight trips; the road
+checkbox and dedicated routing search are disabled until configured. Missing
+provider keys produce a skipped status, while request failures have their own
+reason and troubleshooting guidance. Check the expandable provider status panel
+or /about to diagnose configuration. /api/health checks configuration, not connectivity.
+
 Never commit an API key. Forecasts are limited to the provider's returned
 horizon, road durations are modelled rather than live traffic, and flight and
 hotel prices are search-time snapshots, not booking guarantees.

@@ -8,3 +8,66 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition:none!important}}
 
 @media(max-width:340px){.cards{grid-template-columns:1fr}}
+
+/* Date-locked itinerary workspace */
+.journey { margin: 22px 0 34px; }
+.journey-heading { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:28px 30px; border-radius:20px; background:#103f43; color:#fff; }
+.journey-heading .eyebrow { color:#b3e6d9; }
+.journey-heading h2 { margin:6px 0; font-size:clamp(24px,3vw,36px); color:#fff; line-height:1.15; }
+.journey-heading p { margin:8px 0 0; color:#d1e8e2; }
+.journey-count { display:flex; flex-direction:column; text-align:center; min-width:95px; padding:12px; border:1px solid #6b9690; border-radius:14px; }
+.journey-count strong { font-size:38px; line-height:1.15; }
+.journey-count span { font-size:12px; color:#d1e8e2; }
+.journey-meta { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:18px 0 13px; color:#53696e; font-size:14px; }
+.itinerary-tag,.day-type,.found-tag { background:#e0f2ec; color:#175c52; border-radius:7px; font-size:12px; font-weight:700; padding:5px 9px; }
+.day-jumps { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
+.day-jumps button { border:1px solid #c8d9d8; background:white; color:#164c50; padding:9px 14px; border-radius:8px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+.day-jumps button:hover,.day-jumps button:focus-visible { background:#d9f1ec; }
+.journey-days { display:grid; gap:18px; }
+.journey-day { background:#fff; border:1px solid #d7e4e2; border-radius:18px; overflow:hidden; scroll-margin-top:115px; box-shadow:0 4px 12px #123f4210; }
+.day-header { display:flex; gap:16px; align-items:center; background:#f3f8f5; padding:20px 24px; border-bottom:1px solid #e0eae5; }
+.day-header h3 { font-size:22px; margin:3px 0; }
+.day-index { background:#106a6d; color:white; border-radius:12px; width:57px; min-width:57px; height:61px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.day-index small { font-size:10px; letter-spacing:1.5px; }
+.day-index strong { font-size:25px; line-height:1.1; }
+.day-date { font-size:13px; font-weight:600; color:#537375; }
+.day-type { margin-left:auto; flex-shrink:0; }
+.day-activities { padding:7px 25px 12px; }
+.day-activity { display:grid; grid-template-columns:100px 1fr; gap:14px; padding:17px 0; border-bottom:1px solid #e5ecea; align-items:start; }
+.day-activity:last-child { border-bottom:0; }
+.day-slot { display:flex; flex-direction:column; align-items:flex-start; gap:3px; color:#6a7777; }
+.day-slot span { font-size:23px; color:#127a78; line-height:1.2; }
+.day-slot small { font-size:12px; font-weight:600; }
+.activity-content h4 { font-size:17px; margin:0 0 5px; color:#173e41; }
+.activity-content p { margin:0; color:#52696b; line-height:1.5; }
+.activity-source { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:9px; font-size:12px; color:#53696e; }
+.provider-summary { background:#fcf8ef; border:1px solid #ebd9ac; border-radius:14px; margin:18px 0; overflow:hidden; }
+.provider-summary summary { display:flex; justify-content:space-between; align-items:center; cursor:pointer; padding:15px 20px; color:#664d1d; gap:12px; }
+.provider-summary summary small { display:block; font-size:13px; margin-top:4px; font-weight:400; }
+.provider-issues { padding:0 14px 14px; }
+.provider-issue { display:flex; align-items:flex-start; gap:13px; padding:14px; border:1px solid #ebd9ac; background:#fff; border-radius:10px; margin:8px 0; }
+.provider-issue p { margin:4px 0; color:#475d61; }
+.provider-issue small { color:#52696e; }
+.issue-state { flex-shrink:0; color:#8b4420; background:#fff0dc; padding:5px 8px; font-size:11px; font-weight:700; border-radius:6px; }
+.issue-state.skipped { color:#52696e; background:#eef3f2; }
+.refine-row { display:flex; gap:12px; border-bottom:1px solid #e1eae8; padding:8px 0; }
+.refine-row span { flex:1; }
+@media(max-width:600px) {
+ .journey-heading { padding:20px; gap:12px; }
+ .journey-count { min-width:72px; padding:8px; }
+ .journey-count strong { font-size:28px; }
+ .day-header { padding:15px; gap:10px; flex-wrap:wrap; }
+ .day-header h3 { font-size:18px; }
+ .day-type { margin-left:0; }
+ .day-activities { padding:4px 15px 10px; }
+ .day-activity { grid-template-columns:67px 1fr; gap:10px; }
+ .provider-issue { flex-direction:column; gap:8px; }
+}
+
+@media(min-width:1100px) {
+ .journey-days { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+ .day-header { padding:16px 19px; gap:12px; }
+ .day-header h3 { font-size:20px; }
+ .day-activities { padding:5px 20px 10px; }
+ .day-activity { grid-template-columns:78px 1fr; gap:10px; padding:15px 0; }
+}

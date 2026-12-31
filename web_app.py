@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from travel_planner.agent import plan_trip
 from travel_planner.config import Settings
+from travel_planner.itinerary import build_itinerary_cards
 from travel_planner.workspace import (
     Task,
     TripBrief,
@@ -100,18 +101,20 @@ async def create_plan(payload: PlanRequest):
         raise HTTPException(status_code=422, detail=str(error)) from error
     async with provider_slots:
         evidence = await fetch_evidence(tasks)
-        draft, draft_error = None, None
+        draft, draft_error = build_itinerary_cards(brief, evidence), None
         if payload.ai_draft:
             try:
                 draft = await synthesize_itinerary(brief, evidence)
             except Exception:
-                draft_error = "AI draft unavailable; MCP evidence remains available."
+                draft_error = "AI personalization unavailable. Your complete suggested itinerary is shown instead."
     return {
         "brief": asdict(brief),
         "evidence": evidence,
         "draft": draft,
         "draft_error": draft_error,
-        "partial": any(item["status"] != "success" for item in evidence),
+        "partial": any(
+            item["status"] != "success" and not item.get("optional") for item in evidence
+        ),
     }
 
 
