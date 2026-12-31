@@ -1,0 +1,220 @@
+"""Same-origin FastAPI web application for the VoyageGraph MCP planner."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from dataclasses import asdict
+from datetime import date
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from travel_planner.agent import plan_trip
+from travel_planner.config import Settings
+from travel_planner.workspace import (
+    Task,
+    TripBrief,
+    fetch_evidence,
+    synthesize_itinerary,
+    trip_tasks,
+)
+
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+app = FastAPI(title="VoyageGraph Travel API", version="2.1")
+app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+# Local development concurrency guard. Deploy behind authenticated, rate-limited ingress.
+provider_slots = asyncio.Semaphore(3)
+
+DESTINATIONS = {"kerala", "jaipur", "goa", "bali", "vietnam"}
+PAGES = {
+    "",
+    "destinations",
+    "plan",
+    "flights",
+    "stays",
+    "experiences",
+    "weather",
+    "routes",
+    "trips",
+    "about",
+}
+
+
+class PlanRequest(BaseModel):
+    origin: str = Field(min_length=1, max_length=120)
+    destination: str = Field(min_length=1, max_length=120)
+    departure: date
+    return_date: date
+    travelers: int = Field(default=2, ge=1, le=9)
+    budget_inr: int = Field(default=80_000, ge=1000, le=10_000_000)
+    interests: str = Field(default="Nature, local food", max_length=250)
+    pace: Literal["Balanced", "Relaxed", "Active"] = "Balanced"
+    notes: str = Field(default="", max_length=1000)
+    include_route: bool = False
+    ai_draft: bool = False
+
+
+class SearchRequest(BaseModel):
+    origin: str = Field(default="", max_length=120)
+    destination: str = Field(min_length=1, max_length=120)
+    departure: date | None = None
+    return_date: date | None = None
+    travelers: int = Field(default=2, ge=1, le=9)
+    max_price: int = Field(default=0, ge=0, le=10_000_000)
+    category: Literal["attractions", "restaurants", "parks", "museums"] = "attractions"
+
+
+class RefineRequest(BaseModel):
+    brief: str = Field(min_length=1, max_length=2500)
+    question: str = Field(min_length=1, max_length=600)
+
+
+@app.get("/api/health")
+async def health():
+    settings = Settings.from_env()
+    return {
+        "status": "ok",
+        "providers": {
+            "groq": bool(settings.groq_api_key),
+            "serpapi": bool(settings.serpapi_api_key),
+            "tavily": bool(settings.tavily_api_key),
+            "weather": True,
+            "osrm": bool(os.getenv("OSRM_BASE_URL")),
+        },
+        "note": "Configuration only, not a provider connectivity check.",
+    }
+
+
+@app.post("/api/plan")
+async def create_plan(payload: PlanRequest):
+    brief = TripBrief(**payload.model_dump(exclude={"ai_draft"}))
+    try:
+        tasks = trip_tasks(brief)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    async with provider_slots:
+        evidence = await fetch_evidence(tasks)
+        draft, draft_error = None, None
+        if payload.ai_draft:
+            try:
+                draft = await synthesize_itinerary(brief, evidence)
+            except Exception:
+                draft_error = "AI draft unavailable; MCP evidence remains available."
+    return {
+        "brief": asdict(brief),
+        "evidence": evidence,
+        "draft": draft,
+        "draft_error": draft_error,
+        "partial": any(item["status"] != "success" for item in evidence),
+    }
+
+
+def require_dates(payload: SearchRequest, *, round_trip: bool = False):
+    if not payload.departure or payload.departure < date.today():
+        raise HTTPException(422, "Choose a departure or check-in date in the future.")
+    if round_trip and (not payload.return_date or payload.return_date <= payload.departure):
+        raise HTTPException(422, "Choose a check-out date after check-in.")
+
+
+def search_tasks(kind: str, p: SearchRequest) -> list[Task]:
+    destination, origin = p.destination.strip(), p.origin.strip()
+    if not destination:
+        raise HTTPException(422, "Enter a destination.")
+    if kind in {"flights", "routes"} and (
+        not origin or origin.casefold() == destination.casefold()
+    ):
+        raise HTTPException(422, "Choose different origin and destination cities.")
+    if kind == "flights":
+        require_dates(p)
+        return [
+            Task(
+                "Flights",
+                "search_flights",
+                {
+                    "origin": origin,
+                    "destination": destination,
+                    "departure_date": str(p.departure),
+                    "adults": p.travelers,
+                    "max_price_inr": p.max_price,
+                },
+            )
+        ]
+    if kind == "stays":
+        require_dates(p, round_trip=True)
+        return [
+            Task(
+                "Stays",
+                "search_hotels",
+                {
+                    "destination": destination,
+                    "check_in_date": str(p.departure),
+                    "check_out_date": str(p.return_date),
+                    "adults": p.travelers,
+                    "max_price_per_night_inr": p.max_price,
+                },
+            )
+        ]
+    if kind == "experiences":
+        return [
+            Task(
+                "Places",
+                "search_local_places",
+                {"destination": destination, "category": p.category},
+            ),
+            Task(
+                "Discovery",
+                "search_destination_guides",
+                {"query": f"{p.category} in {destination}: visitor information"},
+            ),
+        ]
+    if kind == "weather":
+        return [Task("Weather", "get_weather_forecast", {"city": destination})]
+    if kind == "routes":
+        return [Task("Route", "get_driving_route", {"origin": origin, "destination": destination})]
+    raise HTTPException(404, "Unknown search type.")
+
+
+@app.post("/api/search/{kind}")
+async def search(kind: str, payload: SearchRequest):
+    tasks = search_tasks(kind, payload)
+    async with provider_slots:
+        return {"evidence": await fetch_evidence(tasks)}
+
+
+@app.post("/api/refine")
+async def refine(payload: RefineRequest):
+    if not Settings.from_env().groq_api_key:
+        raise HTTPException(503, "Configure GROQ_API_KEY for AI refinement.")
+    async with provider_slots:
+        try:
+            result = await plan_trip(
+                payload.question, history=[{"role": "user", "content": payload.brief}]
+            )
+        except Exception as error:
+            raise HTTPException(503, "AI refinement unavailable.") from error
+    return asdict(result)
+
+
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/destinations/{slug}", include_in_schema=False)
+async def destination_page(slug: str):
+    if slug not in DESTINATIONS:
+        raise HTTPException(404, "Unknown destination.")
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/{page}", include_in_schema=False)
+async def page_view(page: str):
+    if page not in PAGES:
+        raise HTTPException(404, "Page not found.")
+    return FileResponse(WEB / "index.html")

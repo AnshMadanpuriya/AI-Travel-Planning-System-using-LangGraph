@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+import web_app
+
+client = TestClient(web_app.app)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "/",
+        "/destinations",
+        "/destinations/kerala",
+        "/destinations/bali",
+        "/plan",
+        "/flights",
+        "/stays",
+        "/experiences",
+        "/weather",
+        "/routes",
+        "/trips",
+        "/about",
+    ],
+)
+def test_web_pages(page):
+    response = client.get(page)
+    assert response.status_code == 200
+    assert 'id="main"' in response.text
+    assert "/assets/app.js" in response.text
+
+
+@pytest.mark.parametrize("photo", ["kerala", "jaipur", "goa", "bali", "vietnam"])
+def test_real_photos_served(photo):
+    response = client.get(f"/assets/photos/{photo}.jpg")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.content.startswith(b"\xff\xd8")
+
+
+def test_unknown_routes_and_assets():
+    assert client.get("/destinations/nonexistent").status_code == 404
+    assert client.get("/no-such-page").status_code == 404
+    assert client.get("/assets/no-such-file").status_code == 404
+
+
+def test_health_hides_credentials(monkeypatch):
+    monkeypatch.setenv("SERPAPI_API_KEY", "test-private-key")
+    monkeypatch.setenv("GROQ_API_KEY", "your_groq_api_key")
+    response = client.get("/api/health")
+    assert response.json()["providers"]["serpapi"]
+    assert not response.json()["providers"]["groq"]
+    assert "test-private-key" not in response.text
+
+
+def test_trip_planner_routes_and_partial_data(monkeypatch):
+    async def fake_fetch(tasks):
+        return [
+            {
+                "agent": t.agent,
+                "tool": t.tool,
+                "arguments": t.arguments,
+                "status": "error" if t.agent == "Weather" else "success",
+                "result": {"error": "Provider unavailable"} if t.agent == "Weather" else {},
+                "elapsed_seconds": 0.1,
+            }
+            for t in tasks
+        ]
+
+    monkeypatch.setattr(web_app, "fetch_evidence", fake_fetch)
+    start = date.today() + timedelta(days=2)
+    result = client.post(
+        "/api/plan",
+        json={
+            "origin": "Indore",
+            "destination": "Jaipur",
+            "departure": str(start),
+            "return_date": str(start + timedelta(days=3)),
+            "include_route": True,
+        },
+    )
+    assert result.status_code == 200
+    data = result.json()
+    assert data["partial"]
+    assert len(data["evidence"]) == 9
+    outbound = next(item for item in data["evidence"] if item["agent"] == "Outbound")
+    inbound = next(item for item in data["evidence"] if item["agent"] == "Return")
+    assert outbound["arguments"]["origin"] == inbound["arguments"]["destination"]
+    assert outbound["arguments"]["destination"] == inbound["arguments"]["origin"]
+    assert any(item["tool"] == "get_driving_route" for item in data["evidence"])
+
+
+@pytest.mark.parametrize(
+    ("kind", "tool"),
+    [
+        ("flights", "search_flights"),
+        ("stays", "search_hotels"),
+        ("weather", "get_weather_forecast"),
+        ("experiences", "search_local_places"),
+        ("routes", "get_driving_route"),
+    ],
+)
+def test_search_routes_call_allowed_mcp_tools(monkeypatch, kind, tool):
+    async def fake_fetch(tasks):
+        return [{"tool": task.tool, "arguments": task.arguments} for task in tasks]
+
+    monkeypatch.setattr(web_app, "fetch_evidence", fake_fetch)
+    departure = date.today() + timedelta(days=2)
+    result = client.post(
+        f"/api/search/{kind}",
+        json={
+            "origin": "Indore",
+            "destination": "Jaipur",
+            "departure": str(departure),
+            "return_date": str(departure + timedelta(days=3)),
+        },
+    )
+    assert result.status_code == 200
+    assert result.json()["evidence"][0]["tool"] == tool
+
+
+def test_reject_invalid_inputs():
+    assert client.post("/api/search/weather", json={"destination": ""}).status_code == 422
+    assert client.post("/api/search/unknown", json={"destination": "Goa"}).status_code == 404
+    assert (
+        client.post("/api/search/routes", json={"origin": "Goa", "destination": "goa"}).status_code
+        == 422
+    )
+    assert client.post("/api/search/stays", json={"destination": "Goa"}).status_code == 422

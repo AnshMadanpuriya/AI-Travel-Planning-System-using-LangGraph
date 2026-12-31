@@ -28,7 +28,9 @@ jobs:
       - name: Dependency check
         run: uv pip check
       - name: Syntax check
-        run: uv run --locked python -m compileall -q main.py frontend.py mcp_server.py src tools tests
+        run: uv run --locked python -m compileall -q main.py frontend.py web_app.py mcp_server.py src tools tests
+      - name: JavaScript syntax check
+        run: node --check web/assets/app.js
       - name: Unit tests
         run: uv run --locked pytest -q
       - name: Format check

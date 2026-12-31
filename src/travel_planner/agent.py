@@ -349,5 +349,5 @@ async def plan_trip(query: str, history: Sequence[dict[str, str]] | None = None)
 
 
 def plan_trip_sync(query: str, history: Sequence[dict[str, str]] | None = None) -> PlannerResult:
-    """Synchronous wrapper used by Streamlit and the CLI."""
+    """Synchronous wrapper used by the CLI and compatible Python callers."""
     return asyncio.run(plan_trip(query=query, history=history))

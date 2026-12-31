@@ -1,72 +1,68 @@
-# VoyageGraph travel studio upgrade
+# VoyageGraph native web architecture
 
-## Baseline and inspiration
+## Product reference
 
-The original project had one LLM-directed LangGraph workflow, six FastMCP tools,
-a single planning form, and in-session chat. It already separated API calls from
-the UI and bounded LLM usage. The new workspace keeps the CLI and dynamic agent.
+GuavaTrips publicly describes preference-driven itineraries, destination
+discovery, routes and practical trip checks. These are product inspirations,
+not a claim about its private implementation. The VoyageGraph interface and
+code are original. References: https://www.guavatrips.com/faq and
+https://www.guavatrips.com/privacy-policy.
 
-GuavaTrips publicly describes preference-driven itineraries, destination discovery,
-routing and practical trip checks, and human review before booking. These are
-product inspirations, not a claim about its private code, services or APIs.
-VoyageGraph uses an original interface and its own independently implemented agents.
-References: https://www.guavatrips.com/faq and https://www.guavatrips.com/privacy-policy.
+## Custom frontend
 
-## Routes and data flow
+The native HTML/CSS/JavaScript application replaces the previous Streamlit
+interface entirely. FastAPI serves the same-origin site and JSON endpoints.
+Each main page has a direct URL and survives a browser refresh. The destination
+catalog contains five locally hosted, credited real photographs. Responsive
+navigation, destination filters, editable planning forms, result tabs, local
+saved trips and JSON export are implemented.
 
-| Workspace view | MCP tools |
-| --- | --- |
-| Trip studio | Outbound and return flights, stays, weather, discovery, itinerary, budget, places, optional road route |
-| Explore | search_local_places, search_destination_guides |
-| Flights | search_flights |
-| Stays | search_hotels |
-| Weather | get_weather_forecast |
-| Road routes | get_driving_route |
-| Saved trips | session-only evidence and export |
-| System | configuration and architecture |
+## Request flow
 
-1. The trip brief validates exact dates, cities, party size and budget.
-2. The task router creates named agent tasks, reversing the return leg.
-3. Each independent LangGraph node calls the shared FastMCP client. The server
-   initializes over stdio, executes the tool and stores normalized evidence.
+1. The browser validates and sends structured fields to POST /api/plan or
+   POST /api/search/{kind}; the FastAPI server validates them again.
+2. The task router creates only allowed MCP tools. The full trip reverses the
+   return flight leg and optionally includes road routing.
+3. Each independent LangGraph node calls FastMCP over local stdio. The server
+   normalizes travel provider results, with limits and timestamps.
 4. The evidence reducer collects status, arguments, results and elapsed time.
-   A failed or timed-out provider does not invalidate other completed tasks.
-5. The UI renders returned data without fabricated fares or availability.
-6. Optional Groq synthesis uses compact evidence from this same run; optional
-   conversational refinement uses the original bounded dynamic agent.
-7. Export retains provider evidence and refinements. Saving is session-only.
+   A failed provider does not invalidate completed tasks.
+5. Optional Groq synthesis writes a draft using already collected evidence.
+   POST /api/refine uses the original bounded dynamic agent.
+6. The UI renders normalized evidence, source links, warnings and map links.
+   It never claims pricing, availability or a provider connection succeeded
+   unless the returned data supports the claim.
 
-## Provider setup
+## API endpoints
 
-- SerpApi: flights, hotels, local places. Use a valid key and available quota.
-- Tavily: sourced research. Use a valid key and available quota.
-- Open-Meteo: current weather and the provider's forecast horizon. A trip beyond
-  the returned horizon is explicitly unavailable, rather than inventing weather.
-- OSRM: configure an authorized deployment with OSRM_BASE_URL. Distance and
-  driving duration are modelled, not real-time traffic. The map shows endpoints,
-  not the route geometry. OpenStreetMap attribution is included.
-- Groq: optional itinerary writing and chat; not necessary for structured tools.
+- GET /api/health: configuration status, no secret values or network probes.
+- POST /api/plan: validated complete trip brief and optional AI draft.
+- POST /api/search/{kind}: flights, stays, experiences, weather or routes.
+- POST /api/refine: free-form question against a provided brief.
+- GET /docs: FastAPI interactive API schema.
 
-Do not commit API keys or expose the MCP server publicly; the default transport is
-local stdio. See provider terms and quotas before deploying a public service.
+## Verification and boundaries
 
-## Verification
+The automated tests use fake provider responses and real local MCP transport.
+They cover router validation, reversed return flights, timeouts, partial data,
+allowed tool routing, native page and photo assets, key redaction and bad input.
+A browser test runs homepage filters, destination links, trip result tabs,
+save/open behavior and responsive navigation using a mocked planning response.
 
-Run `uv sync --locked --extra dev`, `uv run --locked pytest -q`,
-`uv run --locked ruff check .` and `uv run --locked ruff format --check .`.
+Provider credentials, quotas and network access are required for live acceptance
+testing. No external booking, payment, verified hotel inventory or live traffic
+is implemented. Saved trips remain local to the browser; export for persistence
+beyond that browser. The UI supplies links to geographic coordinates; full map
+geometry and optimization are next steps.
 
-The tests cover the MCP contract, graph fan-out, simulated failures and timeouts,
-provider normalization, Streamlit navigation and partial results. Tests do not
-require billed provider calls. Real provider credentials and a suitable network
-are needed for a live end-to-end acceptance run.
+Before a public deployment, add authentication, persistent per-user storage,
+provider-specific caching, rate limits, request limits and monitoring. The
+local process currently uses a simple concurrency semaphore and no public
+deployment is configured.
 
-## Next production milestones
+## Future milestones
 
 - Multi-city itinerary optimization, geographic clustering and route geometry.
-- Durable database with per-user access and consent; revision history.
-- Provider-specific retries, cache, global rate limits and concurrency quotas.
-- Structured AI itinerary schema with evidence identifiers and plan editing.
-- Deployment with authentication, monitoring and integration tests.
-- Booking partner integrations and a user-confirmed quote workflow, after
-  provider approval. No booking/payment functionality is included in this version.
-
+- Durable database, access control, consent, trip revision history.
+- Structured AI itinerary schema with evidence IDs and rich plan editing.
+- Provider-specific retries / caching, deployment, observability.

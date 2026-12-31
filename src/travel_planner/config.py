@@ -12,6 +12,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 
 
+def _configured_secret(name: str) -> str | None:
+    value = os.getenv(name, "").strip()
+    if not value or value.startswith("your_"):
+        return None
+    return value
+
+
 def _positive_int(name: str, default: int) -> int:
     try:
         value = int(os.getenv(name, str(default)))
@@ -37,10 +44,10 @@ class Settings:
     @classmethod
     def from_env(cls) -> Settings:
         return cls(
-            groq_api_key=os.getenv("GROQ_API_KEY"),
+            groq_api_key=_configured_secret("GROQ_API_KEY"),
             groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-            serpapi_api_key=os.getenv("SERPAPI_API_KEY"),
-            tavily_api_key=os.getenv("TAVILY_API_KEY"),
+            serpapi_api_key=_configured_secret("SERPAPI_API_KEY"),
+            tavily_api_key=_configured_secret("TAVILY_API_KEY"),
             request_timeout_seconds=_positive_int("REQUEST_TIMEOUT_SECONDS", 30),
             mcp_server_path=PROJECT_ROOT / "mcp_server.py",
             planner_timeout_seconds=min(_positive_int("PLANNER_TIMEOUT_SECONDS", 55), 55),

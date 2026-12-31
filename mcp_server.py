@@ -53,7 +53,7 @@ def _get_json(url: str, *, params: dict[str, Any]) -> dict[str, Any]:
 
 def _serpapi_request(parameters: dict[str, Any]) -> dict[str, Any]:
     api_key = os.getenv("SERPAPI_API_KEY")
-    if not api_key:
+    if not api_key or api_key.startswith("your_"):
         raise ValueError(
             "SERPAPI_API_KEY is not configured, so live flight or hotel data is unavailable."
         )
@@ -361,7 +361,7 @@ def search_guides_data(query: str, max_results: int = 5) -> dict[str, Any]:
 
     try:
         api_key = os.getenv("TAVILY_API_KEY")
-        if not api_key:
+        if not api_key or api_key.startswith("your_"):
             raise ValueError(
                 "TAVILY_API_KEY is not configured, so live destination research is unavailable."
             )

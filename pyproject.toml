@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "voyagegraph-mcp"
 version = "1.0.0"
-description = "An MCP-powered agentic AI travel planner built with LangGraph, Groq, and Streamlit."
+description = "An MCP-powered agentic AI travel planner built with LangGraph, Groq, and a custom web frontend."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -18,7 +18,8 @@ dependencies = [
   "langgraph>=1.2.11,<2",
   "python-dotenv>=1.2.3,<2",
   "requests>=2.34.2,<3",
-  "streamlit>=1.57.0,<2",
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.34,<1",
 ]
 
 [project.optional-dependencies]

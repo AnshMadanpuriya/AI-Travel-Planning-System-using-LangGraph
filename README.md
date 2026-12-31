@@ -1,228 +1,138 @@
-# VoyageGraph MCP — Agentic AI Travel Planner
+# VoyageGraph — Agentic AI Travel Studio
 
-VoyageGraph is a production-style travel-planning project that combines **LangGraph**, the
-**Model Context Protocol (MCP)**, **Groq**, and **Streamlit**. The agent discovers tools from a
-local FastMCP server and returns source-backed travel evidence. The trip studio uses independent
-LangGraph nodes for structured searches, with optional Groq itinerary writing and conversational refinement.
+A custom, responsive travel website built with **FastAPI, HTML, CSS, JavaScript,
+LangGraph, FastMCP and Groq**. Discover destinations using real licensed
+photographs, customize a trip, compare live provider snapshots and inspect the
+evidence returned by independent MCP agents.
 
-> Recommended GitHub repository name: `voyagegraph-mcp-travel-planner`
+The browser calls a same-origin JSON API; it never receives provider keys or
+calls provider APIs directly. The UI is independent of the Python agent layer
+and has no Streamlit dependency.
 
-## What makes this project different
+## Quick start (Windows / VS Code)
 
-- Real MCP client/server integration instead of direct Python tool imports in the agent.
-- Dedicated parallel LangGraph agents for structured trips, plus the original bounded conversational workflow.
-- Multi-page travel workspace: trip studio, destination discovery, flights, stays, weather, road routes, saved trips, and system status.
-- Search snapshots appear as structured cards and maps, with source timestamps and independent failure states.
-- Live Google Flights and Google Hotels snapshots through SerpApi.
-- Current weather and forecasts through Open-Meteo, with no weather key required.
-- Current destination research through Tavily with source URLs.
-- Deterministic itinerary and budget tools for transparent calculations.
-- An original Streamlit travel workspace with dedicated views, capability configuration and per-agent MCP evidence.
-- In-session plan persistence with contextual follow-up questions and complete-plan downloads.
-- No PostgreSQL installation required for the default local setup.
-- Secrets excluded from Git, plus automated syntax and unit checks in GitHub Actions.
+Clone the current upgrade branch:
+
+```powershell
+git clone -b upgrade/travel-studio-mcp-v2 https://github.com/AnshMadanpuriya/AI-Travel-Planning-System-using-LangGraph.git VoyageGraph-V2
+cd VoyageGraph-V2
+code .
+```
+
+Install uv if necessary: `winget install --id astral-sh.uv -e`.
+
+```powershell
+uv sync --locked --extra dev
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+uv run --locked python frontend.py
+```
+
+Open **http://localhost:8000**. The FastAPI interactive API documentation is at
+**http://localhost:8000/docs**. On Windows, `run_windows.cmd` also starts the app.
+You can browse destinations and use the deterministic planning tools without an
+LLM key. To enable live provider results, fill in `.env` with your own credentials:
+
+| Setting | Purpose |
+|---|---|
+| GROQ_API_KEY | Optional AI draft and refinement; required for free-form CLI |
+| SERPAPI_API_KEY | Google Flights, Google Hotels and local places |
+| TAVILY_API_KEY | Source-backed destination guidance |
+| OSRM_BASE_URL | Authorized/self-hosted OSRM endpoint for driving estimates |
+| Open-Meteo | No key; requires network access |
+
+Never commit an API key. Forecasts are limited to the provider's returned
+horizon, road durations are modelled rather than live traffic, and flight and
+hotel prices are search-time snapshots, not booking guarantees.
+
+## Website routes
+
+| Route | Function |
+|---|---|
+| / | Photo-led home and quick trip form |
+| /destinations | Destination search and category filters |
+| /destinations/{slug} | Individual guide and planning links |
+| /plan | Structured trip planner with budget and interests |
+| /flights | Flight search |
+| /stays | Accommodation search |
+| /experiences | Local place and research search |
+| /weather | Weather search |
+| /routes | Driving distance / duration |
+| /trips | Browser-local saved trips, remove, reopen and export |
+| /about | Architecture, configuration status and photo credits |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    UI["Trip studio / search pages"] --> ROUTER["Validated task router"]
-    ROUTER --> AGENT["Parallel LangGraph agent nodes"]
-    UI --> CHAT["Optional conversational refinement"]
-    CHAT --> CLIENT
-    CLI["Python CLI"] --> AGENT
-    AGENT --> CLIENT["FastMCP client"]
-    CLIENT --> SERVER["VoyageGraph MCP server"]
-    SERVER --> APIS["Flights · Hotels · Weather · Search"]
-    APIS --> SERVER
-    SERVER --> CLIENT
-    CLIENT --> AGENT
-    AGENT --> PLAN["Grounded travel plan"]
+    WEB["Custom web frontend"] --> API["FastAPI JSON routes"]
+    API --> ROUTER["Validated task router"]
+    ROUTER --> LG["Parallel LangGraph agent nodes"]
+    LG --> MCP["FastMCP stdio client/server"]
+    MCP --> PROVIDERS["SerpApi / Tavily / Open-Meteo / OSRM"]
+    MCP --> LOCAL["Local itinerary and budget tools"]
+    MCP --> EVIDENCE["Evidence reducer"]
+    EVIDENCE --> GROQ["Optional Groq itinerary draft"]
+    EVIDENCE --> API
+    GROQ --> API
+    API --> WEB
+    CLI["CLI / chat refinement"] --> DYNAMIC["Original dynamic LangGraph agent"]
+    DYNAMIC --> MCP
 ```
 
-The UI never calls travel providers directly. `src/travel_planner/workspace.py` validates the brief,
-creates an explicit task per agent, and runs a LangGraph fan-out/fan-in workflow through FastMCP.
-Structured searches work without Groq; an optional single model call writes an itinerary from
-existing evidence. `src/travel_planner/agent.py` retains the original dynamic tool selection
-and two-model-request workflow for CLI and conversational refinement.
+Structured searches fan out to dedicated agent tasks, so one failed provider
+does not discard other completed results. An optional Groq request composes
+a draft from the same evidence. The original free-form CLI and conversational
+refinement are preserved.
 
-The Streamlit session retains the generated plan and recent conversation so users can ask
-follow-up questions without repeating the full trip brief. It does not write conversation data to
-a database. Saved trips are session-only; export JSON for durable copies.
+### MCP tools
 
-## MCP tools
-
-| Tool | Purpose | Key required |
-|---|---|---|
-| `search_flights` | Live one-way Google Flights snapshot | SerpApi |
-| `search_hotels` | Live Google Hotels snapshot | SerpApi |
-| `get_weather_forecast` | Current conditions and up to 16-day forecast | No |
-| `search_destination_guides` | Current destination and attraction research | Tavily |
-| `create_itinerary` | Realistic day-by-day skeleton | No |
-| `calculate_trip_budget` | Transparent INR allocation | No |
-| `search_local_places` | Attractions, restaurants, parks and museums with coordinates | SerpApi |
-| `get_driving_route` | Road distance and estimated duration | Authorized OSRM endpoint |
+- `search_flights`: outbound or reversed return search.
+- `search_hotels`: exact check-in and check-out dates.
+- `get_weather_forecast`: current weather and available forecast dates.
+- `search_destination_guides`: sourced travel research.
+- `search_local_places`: attractions, restaurants, parks and museums.
+- `get_driving_route`: authorized OSRM road distance/duration.
+- `create_itinerary`: deterministic day-by-day skeleton.
+- `calculate_trip_budget`: transparent on-trip allowance.
 
 ## Project structure
 
 ```text
-.
-├── .github/workflows/ci.yml       # automated checks
-├── .streamlit/config.toml          # theme and privacy settings
-├── .vscode/launch.json            # one-click VS Code run profiles
-├── examples/sample_queries.md      # ready-to-run prompts
-├── src/travel_planner/
-│   ├── agent.py                    # LangGraph + MCP orchestration
-│   ├── workspace.py                # structured multi-agent graph
-│   └── config.py                   # safe environment configuration
-├── tests/                           # offline calculations and MCP contract tests
-├── tools/                           # compatibility wrappers
-├── frontend.py                     # Streamlit interface
-├── main.py                         # CLI entry point
-├── mcp_server.py                   # FastMCP tools and API normalization
-├── travel_mcp_server.py            # compatibility MCP entry point
-├── pyproject.toml
-└── requirements.txt
+web_app.py                       FastAPI endpoints and static site hosting
+frontend.py                      Local web launcher (Uvicorn)
+web/
+  index.html                     Semantic app shell and navigation
+  assets/
+    styles.css                   Original responsive design
+    app.js                       Route rendering, forms, result tabs, storage
+    photos/                      Licensed Wikimedia Commons photographs
+src/travel_planner/
+  workspace.py                   Structured parallel agent graph
+  agent.py                       Dynamic agent/CLI workflow
+  config.py                      Server-side provider configuration
+  payloads.py                    Evidence compaction
+mcp_server.py                    FastMCP tools and API normalization
+main.py                          CLI
+tests/                           Offline API, MCP and graph tests
+docs/                            Architecture, roadmap and photo credits
 ```
 
-## Run in VS Code
-
-### 1. Clone and open the project
+## Run tests and CLI
 
 ```bash
-git clone https://github.com/AnshMadanpuriya/AI-Travel-Planning-System-using-LangGraph.git
-cd AI-Travel-Planning-System-using-LangGraph
-code .
-```
-
-### 2. Install uv
-
-Windows PowerShell:
-
-```powershell
-winget install --id astral-sh.uv -e
-```
-
-Close and reopen the terminal if `uv` is not recognized after installation. Confirm it with:
-
-```powershell
-uv --version
-```
-
-macOS/Linux and alternative installation methods are documented in the
-[official uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
-
-### 3. Create the locked project environment
-
-```bash
-uv sync --locked
-```
-
-`uv` reads `.python-version`, creates `.venv`, installs Python 3.13 when necessary, and installs the
-exact dependency versions recorded in `uv.lock`. You do not need to activate `.venv` or run pip.
-
-To include test and lint tools while developing:
-
-```bash
-uv sync --locked --extra dev
-```
-
-Windows users can instead use the included launcher, which performs the sync and starts the app:
-
-```powershell
-.\run_windows.cmd
-```
-
-### 4. Add API keys
-
-Copy `.env.example` to `.env`, then replace the placeholder values:
-
-```env
-GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=openai/gpt-oss-120b
-SERPAPI_API_KEY=your_serpapi_key
-TAVILY_API_KEY=your_tavily_api_key
-```
-
-`GROQ_API_KEY` is required only for AI drafts, chat refinements and CLI. SerpApi enables live flights, hotels and places. Tavily enables current
-destination research. Weather works without an API key where network access is available. Set
-`OSRM_BASE_URL` to an authorized/self-hosted OSRM server for road searches; no public demo is used by default.
-Provider credentials are server-side only.
-
-If an API key has ever been committed to GitHub, revoke it in the provider dashboard and create a
-new one. Deleting `.env` in a later commit does not remove the old value from Git history.
-
-### 5. Start the app
-
-```bash
-uv run --locked streamlit run frontend.py
-```
-
-Open the local URL shown in the terminal, normally `http://localhost:8501`.
-
-Always start VoyageGraph with `uv run` or `.\run_windows.cmd`. If a traceback mentions a global
-path such as `Python310\Lib\site-packages`, the app was started with the wrong Python interpreter.
-
-You can also open VS Code's **Run and Debug** panel and choose
-**VoyageGraph: Streamlit UI**. The MCP server starts automatically as a local stdio subprocess
-when the agent handles a request; you do not need a second terminal.
-
-## Other run modes
-
-Interactive CLI:
-
-```bash
-uv run --locked python main.py
-```
-
-Single request:
-
-```bash
-uv run --locked python main.py "Plan a 5-day trip from Indore to Goa next month for two people"
-```
-
-Run the MCP server directly for inspection:
-
-```bash
-uv run --locked python mcp_server.py
-```
-
-Run checks:
-
-```bash
-uv run --locked python -m compileall -q .
 uv run --locked pytest -q
-uv run --locked ruff format --check .
 uv run --locked ruff check .
+uv run --locked ruff format --check .
+node --check web/assets/app.js
+uv run --locked python main.py "Plan a 5-day trip from Indore to Jaipur"
 ```
 
-Example requests are available in [`examples/sample_queries.md`](examples/sample_queries.md).
+The app is intended for local development. Browser-local trip storage is not an
+account database; users can export and remove plans. Public deployment should
+add authentication, quotas, request size limits, persistent storage and
+production monitoring. No booking or payment functionality exists.
 
-## Reliability and safety
+See [implementation roadmap](docs/WORKSPACE_UPGRADE.md) and
+[photo licenses and attribution](docs/PHOTO_CREDITS.md).
 
-- The structured workspace allows up to 50 seconds for an MCP session, with 25-second per-tool waits. Optional AI writing has a separate 20-second limit. The initial budget split reserves 35% of the target for intercity travel or other costs; this is a planning assumption, not a fare quote.
-- For conversational refinement, a 55-second planning budget includes MCP startup; individual model calls are limited to 18 seconds.
-  Searches run together for up to 20 seconds, reserving time for the final answer. Slow services can
-  produce clearly marked partial results; a complete, verified plan within one minute is not guaranteed.
-- Output tokens, recent conversation history, and model-facing search evidence are bounded to suit
-  Groq's 8,000-token/minute tier. Original tool results remain available in the MCP activity trace.
-  Actual first-call usage informs the final payload size; token estimates are conservative heuristics.
-- HTTP 413 triggers one smaller request. HTTP 429 stops promptly with any completed results retained;
-  other apps sharing your Groq organization can still exhaust its token allowance.
-- Existing `.env` files work with the new defaults. `MAX_AGENT_STEPS` is retired. Optional controls:
-  `PLANNER_TIMEOUT_SECONDS=55` (maximum 55), `GROQ_MAX_OUTPUT_TOKENS=1536` (maximum 1536), and
-  `GROQ_TPM_BUDGET=8000` (set this to your account's allowance; it does not increase provider limits).
-- Flight and hotel data are search-time snapshots, never booking guarantees.
-- The system prompt forbids invented fares, schedules, ratings, policies, and availability.
-- Tool errors return structured messages so the agent can disclose missing verification.
-- User-generated answers are rendered as Markdown, not injected as unsafe HTML.
-- `.env`, generated plans, caches, and local environments are ignored by Git.
-- Streamlit usage telemetry is disabled in the checked-in configuration.
-
-## Upgrade details
-
-See [architecture and implementation roadmap](docs/WORKSPACE_UPGRADE.md) for workflow, provider setup, testing, and the next production milestones.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+Code: MIT. Photographs: their individual Creative Commons licenses.
