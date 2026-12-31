@@ -12,6 +12,19 @@ separate from the project's MIT code license.
 | goa.jpg | [Palolem Beach](https://commons.wikimedia.org/wiki/File:Palolem_Beach.jpg), Manojz Kumar | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | bali.jpg | [Tegallalang Rice Terraces Bali 1](https://commons.wikimedia.org/wiki/File:Tegallalang_Rice_Terraces_Bali_1.jpg), Philip Nalangan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | vietnam.jpg | [Vietnam, Ha Long Bay](https://commons.wikimedia.org/wiki/File:Vietnam,_Ha_Long_Bay.jpg), Vyacheslav Argenberg | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| london.jpg | [Big Ben from the Westminster Bridge.jpg](https://commons.wikimedia.org/wiki/File:Big_Ben_from_the_Westminster_Bridge.jpg), Ryan Schwark | [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.en) |
+| switzerland.jpg | [LauterbrunnenValley.jpg](https://commons.wikimedia.org/wiki/File:LauterbrunnenValley.jpg), Weasel707 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
+| agra.jpg | [Taj Mahal (Edited).jpeg](https://commons.wikimedia.org/wiki/File:Taj_Mahal_%28Edited%29.jpeg), Yann; edited by Jim Carter | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| maldives.jpg | [Royal Island beach and jetty, Maldives.jpg](https://commons.wikimedia.org/wiki/File:Royal_Island_beach_and_jetty%2C_Maldives.jpg), Matt01273 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| ladakh.jpg | [1 Pangong lake.jpg](https://commons.wikimedia.org/wiki/File:1_Pangong_lake.jpg), Addy6697 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| paris.jpg | [Tower, Paris, France.jpg](https://commons.wikimedia.org/wiki/File:Tower%2C_Paris%2C_France.jpg), Iain MacFadzean | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| andaman.jpg | [Radhanagar Beach.jpg](https://commons.wikimedia.org/wiki/File:Radhanagar_Beach.jpg), Pinaki HK Ghosh | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| udaipur.jpg | [City Palace Udaipur.jpg](https://commons.wikimedia.org/wiki/File:City_Palace_Udaipur.jpg), Ankit Srivastava | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| japan.jpg | [Chureito Pagoda and Mount Fuji.jpg](https://commons.wikimedia.org/wiki/File:Chureito_Pagoda_and_Mount_Fuji.jpg), Manishprabhune | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| kashmir.jpg | [Dal Lake, Kashmir.jpg](https://commons.wikimedia.org/wiki/File:Dal_Lake%2C_Kashmir.jpg), Kundra95 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| phuket.jpg | [Phuket Aerial.jpg](https://commons.wikimedia.org/wiki/File:Phuket_Aerial.jpg), Bennypc | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| varanasi.jpg | [Varanasi ghat.jpg](https://commons.wikimedia.org/wiki/File:Varanasi_ghat.jpg), Pushpendra Gautam | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
+| seychelles.jpg | [Anse Source d'Argent, La Digue, Seychelles.jpg](https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent%2C_La_Digue%2C_Seychelles.jpg), Taktilis | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
 
 The website provides readable credits on destination pages and the Photo Credits
 section of /about. No endorsement by the photographers is implied.

@@ -64,8 +64,8 @@ hotel prices are search-time snapshots, not booking guarantees.
 | Route | Function |
 |---|---|
 | / | Photo-led home and quick trip form |
-| /destinations | Destination search and category filters |
-| /destinations/{slug} | Individual guide and planning links |
+| /destinations | 18 curated destinations with locally served real photos, searchable categories and counts |
+| /destinations/{slug} | Individual guide and planning links for every catalogue destination |
 | /plan | Structured trip planner with budget and interests |
 | /flights | Flight search |
 | /stays | Accommodation search |
@@ -74,6 +74,8 @@ hotel prices are search-time snapshots, not booking guarantees.
 | /routes | Driving distance / duration |
 | /trips | Browser-local saved trips, remove, reopen and export |
 | /about | Architecture, configuration status and photo credits |
+
+The destination catalogue lives in `web/assets/destinations.json`; the browser and route allowlist share it. To add a place, add a unique slug, category metadata and a licensed local JPEG with credit. See [photo credits](docs/PHOTO_CREDITS.md).
 
 ## Architecture
 

@@ -34,12 +34,32 @@ def test_web_pages(page):
     assert "/assets/app.js" in response.text
 
 
-@pytest.mark.parametrize("photo", ["kerala", "jaipur", "goa", "bali", "vietnam"])
+@pytest.mark.parametrize("photo", sorted(web_app.DESTINATIONS))
 def test_real_photos_served(photo):
     response = client.get(f"/assets/photos/{photo}.jpg")
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/jpeg"
     assert response.content.startswith(b"\xff\xd8")
+
+
+@pytest.mark.parametrize("slug", sorted(web_app.DESTINATIONS))
+def test_all_catalog_destination_routes(slug):
+    assert client.get(f"/destinations/{slug}").status_code == 200
+
+
+def test_destination_catalog_consistent_and_credited():
+    items = client.get("/assets/destinations.json").json()
+    assert len(items) == len({d["id"] for d in items}) == len(web_app.DESTINATIONS)
+    assert len(items) >= 18
+    assert {d["id"] for d in items} == web_app.DESTINATIONS
+    for d in items:
+        assert (
+            d["credit"] and d["file"] and d["licenseUrl"].startswith("https://creativecommons.org/")
+        )
+        assert d["theme"] in d["themes"]
+        assert d["type"] in {"Domestic", "International"}
+    for theme in ("Nature", "Culture", "Beaches"):
+        assert sum(theme in d["themes"] for d in items) >= 4
 
 
 def test_unknown_routes_and_assets():

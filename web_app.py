@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from dataclasses import asdict
 from datetime import date
@@ -32,7 +33,10 @@ app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
 # Local development concurrency guard. Deploy behind authenticated, rate-limited ingress.
 provider_slots = asyncio.Semaphore(3)
 
-DESTINATIONS = {"kerala", "jaipur", "goa", "bali", "vietnam"}
+DESTINATIONS = {
+    item["id"]
+    for item in json.loads((WEB / "assets" / "destinations.json").read_text(encoding="utf-8"))
+}
 PAGES = {
     "",
     "destinations",

@@ -71,3 +71,23 @@
  .day-activities { padding:5px 20px 10px; }
  .day-activity { grid-template-columns:78px 1fr; gap:10px; padding:15px 0; }
 }
+
+/* Destination discovery */
+.destination-search-bar { max-width:640px; }
+.destination-search-bar input { padding-left:17px; width:100%; }
+.destination-results-top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:26px; margin:-5px 0 15px; color:var(--muted); font-size:.9rem; }
+.chip-count { font-size:.73em; font-weight:750; margin-left:4px; opacity:.78; }
+.clear-filters { background:none; border:0; padding:3px 0; color:var(--brand); font-weight:700; text-decoration:underline; cursor:pointer; }
+.clear-filters[hidden] { display:none; }
+.explore-cards { grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; }
+.explore-cards .destination-card { min-height:0; aspect-ratio:4/5; }
+.card-country { display:block; font-size:.73rem; color:#fff; font-weight:650; margin-bottom:6px; }
+.destination-card:focus-visible { outline:3px solid var(--brand); outline-offset:4px; }
+.destination-empty { grid-column:1/-1; text-align:center; border:1px solid var(--line); border-radius:16px; padding:42px 20px; background:white; }
+.destination-empty p { margin:10px 0 18px; color:var(--muted); }
+@media(max-width:1000px) { .explore-cards { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; } }
+@media(max-width:650px) { .explore-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px; } .explore-cards .destination-card { aspect-ratio:3/4; } .card-country { font-size:.65rem; } .chip-count { margin-left:2px; } .filter-row .chip { padding:8px 12px; } }
+@media(max-width:340px) { .explore-cards { grid-template-columns:1fr; } }
+
+/* Keep the main landmark in the portrait crop. */
+.destination-card[href="/destinations/london"] img { object-position:85% center; }
