@@ -63,7 +63,7 @@ hotel prices are search-time snapshots, not booking guarantees.
 
 | Route | Function |
 |---|---|
-| / | Photo-led home and quick trip form |
+| / | Cinematic six-photo slideshow, destination suggestions, scroll reveals and quick trip form |
 | /destinations | 18 curated destinations with locally served real photos, searchable categories and counts |
 | /destinations/{slug} | Individual guide and planning links for every catalogue destination |
 | /plan | Structured trip planner with budget and interests |
@@ -76,6 +76,8 @@ hotel prices are search-time snapshots, not booking guarantees.
 | /about | Architecture, configuration status and photo credits |
 
 The destination catalogue lives in `web/assets/destinations.json`; the browser and route allowlist share it. To add a place, add a unique slug, category metadata and a licensed local JPEG with credit. See [photo credits](docs/PHOTO_CREDITS.md).
+
+The homepage uses native CSS transitions and animations plus a small `home-motion.js` module—no third-party animation CDN. The slideshow supports manual navigation, pause/play, keyboard arrows and touch swipes; autoplay pauses offscreen and respects reduced-motion preferences. Search suggestions use the local catalogue while allowing any typed city.
 
 ## Architecture
 

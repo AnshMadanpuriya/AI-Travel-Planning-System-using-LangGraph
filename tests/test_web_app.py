@@ -34,6 +34,22 @@ def test_web_pages(page):
     assert "/assets/app.js" in response.text
 
 
+def test_home_motion_module_and_featured_photos():
+    from pathlib import Path
+
+    response = client.get("/assets/home-motion.js")
+    assert response.status_code == 200
+    assert "initHero" in response.text
+    assert "initDestinationSuggestions" in response.text
+    assert "initHomeReveal" in response.text
+    assert "prefers-reduced-motion" in response.text
+    app_js = client.get("/assets/app.js").text
+    assert "from './home-motion.js'" in app_js
+    for slug in ("vietnam", "switzerland", "london", "maldives", "jaipur", "bali"):
+        assert slug in web_app.DESTINATIONS
+        assert (Path(web_app.WEB) / "assets" / "photos" / f"{slug}.jpg").is_file()
+
+
 @pytest.mark.parametrize("photo", sorted(web_app.DESTINATIONS))
 def test_real_photos_served(photo):
     response = client.get(f"/assets/photos/{photo}.jpg")

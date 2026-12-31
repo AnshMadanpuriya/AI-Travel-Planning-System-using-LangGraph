@@ -1,3 +1,4 @@
+import { initHero, initDestinationSuggestions, initHomeReveal } from './home-motion.js';
 const main = document.querySelector('#main');
 const menu = document.querySelector('#menu-toggle');
 menu.addEventListener('click', () => {
@@ -58,9 +59,64 @@ function filterCards() {
 function filters(){return '<div class="filter-row" role="group" aria-label="Destination categories">'+categories.map((f,i)=>'<button class="chip '+(!i?'active':'')+'" data-filter="'+f+'" aria-pressed="'+(!i)+'">'+f+' <span class="chip-count">'+destinations.filter(d=>inCategory(d,f)).length+'</span></button>').join('')+'</div>'}
 function toolCards(){return tools.map(([id,icon,title,description])=>'<a class="tool-card" href="/'+id+'"><span class="tool-icon" aria-hidden="true">'+icon+'</span><h3>'+title+'</h3><p>'+description+'</p><span class="link-arrow">Explore tool ↗</span></a>').join('')}
 function home(){
- main.innerHTML='<div class="wrap"><section class="hero"><div class="hero-copy"><span class="eyebrow">Explore with freedom</span><h1>Every journey<br>begins with <em>you.</em></h1><p>Find places you’ll love, compare live travel options and build a trip that feels entirely your own.</p><a class="btn btn-accent" href="/plan">Create my itinerary ↗</a></div><div class="hero-image"><img src="/assets/photos/vietnam.jpg" alt="Limestone islands emerging from the waters of Ha Long Bay, Vietnam"><div class="hero-photo-label"><strong>Ha Long Bay, Vietnam</strong><a href="/about#photo-credits">Photo credit ↗</a></div></div></section><form class="quick-search" action="/plan" method="get">'+field('From','origin','Indore','text','required maxlength="120"')+field('Where to?','destination','','text','required placeholder="e.g. Jaipur, Bali" maxlength="120"')+field('Departure','departure',localDate(7),'date','required min="'+today+'"')+'<button class="btn" type="submit">Start planning ↗</button></form><div class="trust-row"><span>Source-backed searches</span><span>Flexible trip planning</span><span>No booking commitment</span></div></div><section class="section wrap"><div class="section-heading"><div><span class="eyebrow">Find your next escape</span><h2>Places worth exploring</h2><p>From weekend getaways to journeys across borders.</p></div><a class="link-arrow" href="/destinations">All destinations ↗</a></div>'+filters()+'<div class="cards" id="destination-grid"></div></section><section class="soft-section"><div class="wrap feature-band"><div><img src="/assets/photos/kerala.jpg" alt="Houseboat on the Kerala backwaters"><p class="picture-credit">'+photoCredit(destinations[0])+'</p></div><div><span class="eyebrow">Travel your way</span><h2>One plan. All the details.</h2><p>Tell us what matters, then let specialized travel agents check available routes, stays, experiences and weather in parallel.</p><div class="steps"><div class="step"><b>1</b><p>Choose your destination, dates and budget.</p></div><div class="step"><b>2</b><p>Compare evidence from independent live searches.</p></div><div class="step"><b>3</b><p>Refine your itinerary and save it for later.</p></div></div><a href="/plan" class="btn">Build a trip ↗</a></div></div></section><section class="section wrap"><div class="section-heading"><div><h2>Everything for the journey</h2><p>Search one travel component or create an entire itinerary.</p></div></div><div class="grid-3">'+toolCards()+'</div></section>';
+ const featured = [
+  ['vietnam','Ha Long Bay'],
+  ['switzerland','Swiss Alps'],
+  ['london','London'],
+  ['maldives','Maldives'],
+  ['jaipur','Jaipur'],
+  ['bali','Bali']
+ ].map(([id,label])=>({d:destinations.find(d=>d.id===id),label})).filter(s=>s.d);
+ const first=featured[0];
+ main.classList.add('home-page');
+ main.innerHTML=`
+ <div class="wrap home-top">
+  <section class="hero cinematic-hero" aria-label="Featured travel destinations" aria-roledescription="carousel">
+   <div class="hero-slides">
+    ${featured.map(({d,label},i)=>`<div class="hero-slide ${i===0?'is-active':''}" data-hero-photo aria-hidden="${i!==0}"><img src="${photo(d)}" alt="${esc(label+' travel photograph')}" fetchpriority="${i===0?'high':'low'}" decoding="async"></div>`).join('')}
+   </div>
+   <div class="hero-shade" aria-hidden="true"></div>
+   <div class="hero-copy">
+    <span class="eyebrow">Explore with freedom</span>
+    <h1>Every journey<br>begins with <em>you.</em></h1>
+    <p>Find places you’ll love, compare live travel options and build a trip that feels entirely your own.</p>
+    <div class="hero-actions"><a class="btn btn-accent" href="/plan">Create my itinerary ↗</a><a class="hero-explore" href="#home-discover">Explore destinations <span aria-hidden="true">↓</span></a></div>
+   </div>
+   <div class="hero-destination">
+    <span class="hero-destination-category" data-hero-category>${esc(first.d.country+' · '+first.d.theme)}</span>
+    <a class="hero-destination-link" data-hero-link href="/destinations/${first.d.id}"><strong data-hero-location>${esc(first.label)}</strong><span aria-hidden="true">↗</span></a>
+    <a class="hero-credit" data-hero-credit href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(first.d.file)}" target="_blank" rel="noopener noreferrer">${esc(first.d.credit+' · '+first.d.license)}</a>
+   </div>
+   <div class="hero-controls" role="group" aria-label="Slideshow controls">
+    <div class="hero-pagination">${featured.map(({label},i)=>`<button type="button" class="hero-dot ${!i?'is-active':''}" data-hero-dot aria-label="Show ${esc(label)}" aria-pressed="${!i}"><span></span></button>`).join('')}</div>
+    <div class="hero-nav-buttons"><button type="button" data-hero-prev aria-label="Previous destination" title="Previous destination">←</button><button type="button" data-hero-next aria-label="Next destination" title="Next destination">→</button><button type="button" data-hero-pause aria-label="Pause slideshow" title="Pause slideshow">Ⅱ</button><span class="hero-counter" data-hero-counter></span></div>
+   </div>
+   <div class="hero-progress" aria-hidden="true"><span data-hero-progress></span></div>
+   <span class="sr-only" data-hero-status aria-live="polite"></span>
+  </section>
+  <form class="quick-search home-search" action="/plan" method="get">
+   ${field('From','origin','Indore','text','required maxlength="120"')}
+   <div class="home-destination-field"><label class="field"><span>Where to?</span><input name="destination" required maxlength="120" placeholder="e.g. Jaipur, Bali" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="home-destination-options" aria-expanded="false"></label><div id="home-destination-options" class="home-suggestions" role="listbox" aria-label="Suggested destinations" hidden></div></div>
+   ${field('Departure','departure',localDate(7),'date','required min="'+today+'"')}
+   <button class="btn" type="submit">Start planning ↗</button>
+  </form>
+  <div class="trust-row"><span>Source-backed searches</span><span>Flexible trip planning</span><span>No booking commitment</span></div>
+ </div>
+ <section class="section wrap home-discovery" id="home-discover" data-home-reveal>
+  <div class="section-heading"><div><span class="eyebrow">Find your next escape</span><h2>Places worth exploring</h2><p>From weekend getaways to journeys across borders.</p></div><a class="link-arrow" href="/destinations">All destinations ↗</a></div>
+  ${filters()}<div class="cards" id="destination-grid"></div>
+ </section>
+ <section class="soft-section home-feature"><div class="wrap feature-band" data-home-reveal>
+  <div class="home-feature-photo"><img src="/assets/photos/kerala.jpg" alt="Houseboat on the Kerala backwaters" loading="lazy" decoding="async"><p class="picture-credit">${photoCredit(destinations.find(d=>d.id==='kerala'))}</p></div>
+  <div><span class="eyebrow">Travel your way</span><h2>One plan. All the details.</h2><p>Tell us what matters, then let specialized travel agents check available routes, stays, experiences and weather in parallel.</p><div class="steps"><div class="step"><b>1</b><p>Choose your destination, dates and budget.</p></div><div class="step"><b>2</b><p>Compare evidence from independent live searches.</p></div><div class="step"><b>3</b><p>Refine your itinerary and save it for later.</p></div></div><a href="/plan" class="btn">Build a trip ↗</a></div>
+ </div></section>
+ <section class="section wrap home-tools" data-home-reveal><div class="section-heading"><div><h2>Everything for the journey</h2><p>Search one travel component or create an entire itinerary.</p></div></div><div class="grid-3">${toolCards()}</div></section>`;
  filterCards();
+ initHero(main.querySelector('.cinematic-hero'),featured);
+ initDestinationSuggestions(main.querySelector('.home-search'),destinations);
+ initHomeReveal(main);
 }
+
 function destinationList(){
  main.innerHTML='<div class="wrap">'+pageHead('Explore destinations','Find the kind of journey that speaks to you.')+'<div class="destination-search-bar"><label class="field"><span>Find a destination</span><input type="search" id="destination-search" placeholder="Search cities, countries or interests" autocomplete="off"></label></div>'+filters()+'<div class="destination-results-top"><span id="destination-count" role="status"></span><button type="button" id="clear-destinations" class="clear-filters" hidden>Clear filters</button></div><div class="cards explore-cards" id="destination-grid"></div><div class="section"><p class="muted">These curated destinations are inspiration. Use the trip planner to search any city supported by travel providers.</p><a href="/plan" class="btn">Plan another destination ↗</a></div></div>';
  filterCards();
