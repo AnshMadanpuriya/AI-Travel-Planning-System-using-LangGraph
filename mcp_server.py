@@ -59,7 +59,7 @@ def _serpapi_request(parameters: dict[str, Any]) -> dict[str, Any]:
         )
     data = _get_json(SERPAPI_URL, params={**parameters, "api_key": api_key})
     if data.get("error"):
-        raise ValueError(str(data["error"]))
+        raise ValueError("SerpApi reported a search error. Check your provider dashboard.")
     return data
 
 
@@ -494,6 +494,8 @@ def get_weather_forecast(
                 "name": location.get("name"),
                 "country": location.get("country"),
                 "timezone": data.get("timezone"),
+                "latitude": location.get("latitude"),
+                "longitude": location.get("longitude"),
             },
             "current": data.get("current", {}),
             "forecast": forecast,
@@ -536,6 +538,104 @@ def calculate_trip_budget(
         return build_budget(days, travelers, daily_budget_per_person_inr)
     except Exception as error:
         return _safe_error("Budget calculator", error)
+
+
+def _geocode_city(city: str) -> dict[str, Any]:
+    if not city.strip() or len(city) > 120:
+        raise ValueError("Enter a valid city name.")
+    data = _get_json(
+        OPEN_METEO_GEOCODING_URL,
+        params={"name": city, "count": 1, "language": "en", "format": "json"},
+    )
+    results = data.get("results", [])
+    if not results:
+        raise ValueError("City could not be located.")
+    location = results[0]
+    return {
+        "name": location.get("name"),
+        "country": location.get("country"),
+        "latitude": location["latitude"],
+        "longitude": location["longitude"],
+    }
+
+
+def driving_route_data(origin: str, destination: str) -> dict[str, Any]:
+    """Use explicitly configured OSRM infrastructure, never an implicit demo service."""
+    try:
+        base = os.getenv("OSRM_BASE_URL", "").strip().rstrip("/")
+        if not base:
+            raise ValueError("OSRM_BASE_URL is not configured; road routing is unavailable.")
+        if origin.strip().casefold() == destination.strip().casefold():
+            raise ValueError("Choose two different cities.")
+        start, end = _geocode_city(origin), _geocode_city(destination)
+        coordinates = ";".join(
+            f"{point['longitude']},{point['latitude']}" for point in (start, end)
+        )
+        data = _get_json(
+            f"{base}/route/v1/driving/{coordinates}",
+            params={"overview": "false", "steps": "false"},
+        )
+        if data.get("code") != "Ok" or not data.get("routes"):
+            raise ValueError("No road route was returned between these cities.")
+        route = data["routes"][0]
+        return {
+            "source": "OSRM / OpenStreetMap contributors",
+            "checked_at_utc": _utc_now(),
+            "origin": start,
+            "destination": end,
+            "distance_km": round(route["distance"] / 1000, 1),
+            "duration_minutes": round(route["duration"] / 60),
+            "verification_note": "Modelled road route, not live traffic or a guaranteed travel time.",
+        }
+    except Exception as error:
+        return _safe_error("Road routing", error)
+
+
+def local_places_data(destination: str, category: str) -> dict[str, Any]:
+    try:
+        if not destination.strip() or len(destination) > 120:
+            raise ValueError("Enter a valid destination.")
+        if category not in {"attractions", "restaurants", "parks", "museums"}:
+            raise ValueError("Choose attractions, restaurants, parks, or museums.")
+        data = _serpapi_request(
+            {
+                "engine": "google_maps",
+                "type": "search",
+                "q": f"{category} in {destination}",
+                "hl": "en",
+            }
+        )
+        return {
+            "source": "Google Maps via SerpApi",
+            "checked_at_utc": _utc_now(),
+            "destination": destination,
+            "category": category,
+            "places": [
+                {
+                    "name": place.get("title"),
+                    "address": place.get("address"),
+                    "rating": place.get("rating"),
+                    "reviews": place.get("reviews"),
+                    "coordinates": place.get("gps_coordinates"),
+                }
+                for place in data.get("local_results", [])[:8]
+            ],
+            "verification_note": "Search snapshot; confirm location, opening hours and admission directly.",
+        }
+    except Exception as error:
+        return _safe_error("Local places", error)
+
+
+@mcp.tool()
+def get_driving_route(origin: str, destination: str) -> dict[str, Any]:
+    """Get estimated road distance and driving duration between geocoded cities."""
+    return driving_route_data(origin, destination)
+
+
+@mcp.tool()
+def search_local_places(destination: str, category: str = "attractions") -> dict[str, Any]:
+    """Find current attractions, restaurants, parks or museums with map coordinates."""
+    return local_places_data(destination, category)
 
 
 if __name__ == "__main__":

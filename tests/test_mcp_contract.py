@@ -16,6 +16,8 @@ EXPECTED_TOOLS = {
     "search_destination_guides",
     "create_itinerary",
     "calculate_trip_budget",
+    "get_driving_route",
+    "search_local_places",
 }
 
 
