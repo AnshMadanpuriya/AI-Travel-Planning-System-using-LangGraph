@@ -91,7 +91,9 @@ def test_home_motion_module_and_featured_photos():
     app_js = client.get("/assets/app.js").text
     assert "new URL('./home-motion.js', import.meta.url)" in app_js
     assert "await import(motionUrl.href)" in app_js
-    assert "window.setInterval(advance, duration)" in response.text
+    assert "schedule(initialDuration)" in response.text
+    assert "const initialDuration = 2000" in response.text
+    assert "schedule(advance() ? duration : 150)" in response.text
     assert "const duration = 3000" in response.text
     assert "const fadeDuration = 2000" in response.text
     assert "[{ opacity: 0 }, { opacity: 1 }]" in response.text

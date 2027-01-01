@@ -38,7 +38,7 @@ jobs:
           node --check web/assets/trip-editor.js
           node --check web/assets/trip-pdf.js
           node --check web/service-worker.js
-          node --test tests/test_budget_ui.mjs tests/test_trip_editor.mjs
+          node --test tests/test_budget_ui.mjs tests/test_trip_editor.mjs tests/test_studio_ui.mjs
       - name: Unit tests
         run: uv run --locked pytest -q
       - name: Format check

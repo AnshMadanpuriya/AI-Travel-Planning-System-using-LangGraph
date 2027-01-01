@@ -43,9 +43,37 @@ app.include_router(studio_router)
 @app.exception_handler(RequestValidationError)
 async def redact_studio_payload(request: Request, exc: RequestValidationError):
     if request.url.path.startswith("/api/studio"):
+        # Never echo Pydantic's raw input or context: it may contain credentials.
+        if request.url.path in {"/api/studio/register", "/api/studio/login"}:
+            registration = request.url.path.endswith("/register")
+            fields = {}
+            for error in exc.errors():
+                location = error.get("loc") or ()
+                field = location[-1] if location else None
+                if field == "username":
+                    fields["username"] = (
+                        "Use a username of 3–32 letters, numbers, dots, underscores or hyphens, "
+                        "or a valid email address."
+                    )
+                elif field == "password":
+                    if registration:
+                        fields["password"] = (
+                            "Choose a password with 12–128 characters. It cannot be blank."
+                        )
+                    else:
+                        fields["password"] = "Enter your password (up to 128 characters)."
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "detail": "Check the highlighted account fields."
+                    if fields
+                    else "Enter your username or email and password, then try again.",
+                    "fields": fields,
+                },
+            )
         return JSONResponse(
             status_code=422,
-            content={"detail": "Invalid account or trip request. Check the required fields."},
+            content={"detail": "Invalid trip or share request. Check the required fields."},
         )
     return await request_validation_exception_handler(request, exc)
 

@@ -345,3 +345,22 @@ html { scroll-behavior: smooth; }
 .studio-account-signed{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.studio-avatar{flex:0 0 42px;height:42px;display:grid;place-items:center;background:#e0f0e9;border-radius:50%;font-weight:750;color:#146e72}.studio-account-signed strong,.studio-account-signed small{display:block}.studio-account-signed small{color:#647e80}.studio-account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .studio-trip-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.studio-result-tabs{z-index:15;flex-wrap:nowrap}.studio-result-tabs button{flex:0 0 auto}.studio-daystrip{flex-direction:row;align-items:stretch;inset:auto;background:white;border-bottom:1px solid #e4ebe7;max-width:100%}.studio-more>div{max-width:calc(100vw - 48px)}
 @media(max-width:760px){.studio-daystrip{display:flex;gap:8px;padding:2px 2px 13px}.studio-trip-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-result-tabs{top:65px}.studio-account-actions{margin-left:0}.studio-activity{grid-template-columns:54px minmax(0,1fr)}.studio-activity:not(:last-child):before{left:26px}.studio-more>div{left:auto;right:0}}
+
+/* Account forms: readable rules, accessible validation and mobile-safe controls. */
+.studio-account-form{align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+.studio-account-form.studio-account-register{grid-template-columns:repeat(3,minmax(0,1fr))}
+.studio-account-register .studio-auth-submit{grid-column:1/-1;justify-self:end;margin-top:0}
+.studio-auth-field{min-width:0}.studio-auth-submit{margin-top:25px;min-width:120px}
+.studio-password-wrap{position:relative;min-width:0;display:flex;align-items:center}
+.studio-password-wrap input{padding-right:68px;min-width:0;width:100%}
+.studio-password-toggle{position:absolute;right:5px;min-height:38px;padding:7px 10px;border:0;background:transparent;border-radius:7px;color:var(--brand);font-weight:700;font-size:.78rem;cursor:pointer}
+.studio-password-toggle:hover{background:#e7f3f0}
+.studio-auth-hint{display:block;font-size:.73rem;line-height:1.45;color:#5e7779;font-weight:500}
+.studio-auth-error{display:block;font-weight:650;font-size:.75rem;color:#a43d38;line-height:1.45}
+.studio-auth-error[hidden]{display:none!important}.studio-auth-field input[aria-invalid=true]{border-color:#c4564e;box-shadow:0 0 0 2px #c4564e18}
+.studio-account-status:not(:empty){padding:10px 12px;border-radius:8px;background:#eff8f4;margin:12px 0 0;line-height:1.5}
+.studio-account-status.studio-danger:not(:empty){background:#fff1ef;color:#a43d38}
+.studio-identifier-note{font-size:.75rem;line-height:1.5;color:#5d7879;margin:9px 0 0}.studio-account-name{min-width:0;overflow-wrap:anywhere;max-width:100%}
+.studio-account-switch{max-width:100%}.studio-account-switch button{white-space:nowrap}
+@media(max-width:850px){.studio-account-form.studio-account-register{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-account-register .studio-auth-submit{grid-column:1/-1}}
+@media(max-width:720px){.studio-account-form,.studio-account-form.studio-account-register{grid-template-columns:minmax(0,1fr)}.studio-auth-submit,.studio-account-register .studio-auth-submit{margin-top:0;justify-self:stretch;width:100%}}

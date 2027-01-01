@@ -115,3 +115,72 @@ def test_offline_shell_and_csp(studio):
     assert "__ASSET_VERSION__" not in worker.text
     assert "url.pathname.startsWith('/api/')" in worker.text
     assert a.get("/trips").headers["content-security-policy"].startswith("default-src 'self'")
+
+
+def test_normalized_identifier_and_full_sign_in_flow(studio):
+    a, b, _ = studio
+    response = a.post(
+        "/api/studio/register",
+        json={"username": "  Demo.Explorer+trip@Example.com  ", "password": "a-test-password-2027"},
+    )
+    assert response.status_code == 200
+    identity = response.json()["account"]
+    assert identity["username"] == "demo.explorer+trip@example.com"
+    assert a.get("/api/studio/session").json()["account"] == identity
+    trip = a.post("/api/studio/trips", json={"record": snapshot()})
+    assert trip.status_code == 200
+    assert a.post("/api/studio/logout", json={}).status_code == 200
+    assert a.get("/api/studio/session").json()["account"] is None
+    response = b.post(
+        "/api/studio/login",
+        json={"username": "DEMO.EXPLORER+TRIP@EXAMPLE.COM", "password": "a-test-password-2027"},
+    )
+    assert response.status_code == 200
+    assert b.get("/api/studio/session").json()["account"] == identity
+    assert b.get("/api/studio/trips").json()["trips"][0]["id"] == trip.json()["id"]
+    duplicate = a.post(
+        "/api/studio/register",
+        json={"username": "demo.explorer+trip@example.com", "password": "a-test-password-2027"},
+    )
+    assert duplicate.status_code == 409
+    assert "Sign in instead" in duplicate.json()["detail"]
+
+
+def test_auth_errors_are_field_specific_and_sanitized(studio):
+    a, _, _ = studio
+    response = a.post(
+        "/api/studio/register", json={"username": "not a valid name", "password": "private123"}
+    )
+    assert response.status_code == 422
+    assert set(response.json()["fields"]) == {"username", "password"}
+    assert "private123" not in response.text
+    assert "not a valid name" not in response.text
+    assert "12–128" in response.json()["fields"]["password"]
+    assert (
+        a.post("/api/studio/login", json={"username": "someone", "password": "wrong"}).status_code
+        == 401
+    )
+    assert (
+        a.post(
+            "/api/studio/register", json={"username": "tester", "password": " " * 12}
+        ).status_code
+        == 422
+    )
+    assert (
+        a.post(
+            "/api/studio/register",
+            json={"username": "first..last@example.com", "password": "a-test-password-2027"},
+        ).status_code
+        == 422
+    )
+
+
+def test_existing_username_works_without_migration(studio):
+    a, b, _ = studio
+    identity = account(a, "Original_Account-1").json()["account"]
+    response = b.post(
+        "/api/studio/login",
+        json={"username": "  ORIGINAL_ACCOUNT-1  ", "password": "a-test-password-2027"},
+    )
+    assert response.status_code == 200
+    assert response.json()["account"] == identity

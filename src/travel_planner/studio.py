@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -20,7 +21,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 router = APIRouter(prefix="/api/studio", tags=["Trip studio"])
 COOKIE = "voyagegraph_session"
@@ -159,9 +160,46 @@ def issue_session(request: Request, response: Response, db, account_id: str):
     )
 
 
-class Credentials(BaseModel):
-    username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$")
+# Email is an optional sign-in identifier, not a verified email address.
+# Do not use it for ownership proofs, password reset or communication.
+USERNAME_PATTERN = re.compile(r"[A-Za-z0-9_.-]{3,32}")
+EMAIL_PATTERN = re.compile(
+    r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+"
+)
+
+
+class LoginCredentials(BaseModel):
+    username: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def normalize_identifier(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("username")
+    @classmethod
+    def validate_identifier(cls, value: str) -> str:
+        if USERNAME_PATTERN.fullmatch(value):
+            return value
+        if EMAIL_PATTERN.fullmatch(value):
+            local = value.split("@", 1)[0]
+            if not local.startswith(".") and not local.endswith(".") and ".." not in local:
+                return value
+        raise ValueError("Invalid sign-in identifier.")
+
+
+class RegisterCredentials(LoginCredentials):
     password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def nonblank_password(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Password must not be blank.")
+        return value
 
 
 class TripWrite(BaseModel):
@@ -341,10 +379,10 @@ def session(request: Request):
 
 
 @router.post("/register")
-def register(payload: Credentials, request: Request, response: Response):
+def register(payload: RegisterCredentials, request: Request, response: Response):
     json_mutation(request)
     throttle(request, "register", 8, 3600)
-    username, salt = payload.username.lower(), secrets.token_hex(16)
+    username, salt = payload.username, secrets.token_hex(16)
     account_id = secrets.token_hex(16)
     hashed = password_hash(payload.password, salt)
     with database() as db:
@@ -354,22 +392,24 @@ def register(payload: Credentials, request: Request, response: Response):
                 (account_id, username, hashed, salt, now()),
             )
         except sqlite3.IntegrityError as error:
-            raise HTTPException(409, "Username is unavailable.") from error
+            raise HTTPException(
+                409, "This username or email is already registered. Sign in instead."
+            ) from error
         issue_session(request, response, db, account_id)
     return {"account": {"id": account_id, "username": username}}
 
 
 @router.post("/login")
-def login(payload: Credentials, request: Request, response: Response):
+def login(payload: LoginCredentials, request: Request, response: Response):
     json_mutation(request)
     throttle(request, "login", 20, 900)
     with database() as db:
-        row = db.execute(
-            "SELECT * FROM accounts WHERE username=?", (payload.username.lower(),)
-        ).fetchone()
+        row = db.execute("SELECT * FROM accounts WHERE username=?", (payload.username,)).fetchone()
         candidate = password_hash(payload.password, row["salt"] if row else "0" * 32)
         if row is None or not hmac.compare_digest(candidate, row["password_hash"]):
-            raise HTTPException(401, "Invalid username or password.")
+            raise HTTPException(
+                401, "The username/email or password is incorrect. Try again or create an account."
+            )
         issue_session(request, response, db, row["id"])
         return {"account": {"id": row["id"], "username": row["username"]}}
 

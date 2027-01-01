@@ -154,7 +154,7 @@ for the budget arithmetic tests.
 
 The destination catalogue lives in `web/assets/destinations.json`; the browser and route allowlist share it. To add a place, add a unique slug, category metadata and a licensed local JPEG with credit. See [photo credits](docs/PHOTO_CREDITS.md). The website includes only a small photo-information icon on the relevant photo, which opens the individual attribution and license; there is no separate credits page.
 
-The homepage uses native CSS transitions and animations plus a small `home-motion.js` module—no third-party animation CDN. The control-free slideshow automatically transitions every 3 seconds, with a 2-second eased opacity dissolve. Two permanent image layers are used, with the next image decoded before switching and no concurrent zoom animation. It continues rotating even when the hero is hovered, focused, or the OS requests reduced motion; the gentle opacity-only dissolve and photo rotation remain active even under reduced motion. The HTML shell is not cached and the app, motion module and data use a shared content-based asset version, refreshed on server restart. Three additional licensed photographs are described in `web/assets/hero-photos.json`. Search suggestions use the local catalogue while allowing any typed city.
+The homepage uses native CSS transitions and animations plus a small `home-motion.js` module—no third-party animation CDN. The control-free slideshow starts its first transition after 2 seconds, then transitions every 3 seconds, with a 2-second eased opacity dissolve. Two permanent image layers are used, with the next image decoded before switching and no concurrent zoom animation. It continues rotating even when the hero is hovered, focused, or the OS requests reduced motion; the gentle opacity-only dissolve and photo rotation remain active even under reduced motion. The HTML shell is not cached and the app, motion module and data use a shared content-based asset version, refreshed on server restart. Three additional licensed photographs are described in `web/assets/hero-photos.json`. Search suggestions use the local catalogue while allowing any typed city.
 
 ## Architecture
 
@@ -247,6 +247,12 @@ The desktop split view keeps the map beside the timeline; on mobile use Show map
 
 **My trips** stores local plans and allows side-by-side comparisons of up to three. Create
 a separate username/password account there, then open a saved trip and click **Sync account**.
+Choose a 3–32 character username using letters, numbers, dots, underscores or hyphens,
+or use an email address as an optional login identifier. Registration requires a unique
+password of at least 12 characters and confirmation in the form. Email identifiers are
+not verified and cannot be used for password recovery. Existing accounts are unchanged.
+If registration succeeds but sign-in cannot be verified, enable same-site cookies and
+use the same host (e.g. `http://127.0.0.1:8000`) consistently; then select Sign in.
 Changes are cached on the device as you edit, and synced only when explicitly requested.
 Refresh synced trips on another device after signing in. Concurrent writes use revision
 checks; when a conflict occurs, make a local copy or load the newest revision, then resolve
@@ -304,7 +310,7 @@ uv sync --locked --extra dev
 uv run --locked pytest -q
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-node --test tests/test_budget_ui.mjs tests/test_trip_editor.mjs
+node --test tests/test_budget_ui.mjs tests/test_trip_editor.mjs tests/test_studio_ui.mjs
 ```
 
 The browser smoke suite uses isolated fixture providers and a temporary SQLite database,

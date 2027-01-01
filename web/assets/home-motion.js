@@ -9,12 +9,13 @@ export function initHero(hero, slides) {
   const location = hero.querySelector('[data-hero-location]');
   const category = hero.querySelector('[data-hero-category]');
   const credit = hero.querySelector('[data-hero-credit]');
+  const initialDuration = 2000;
   const duration = 3000;
   const fadeDuration = 2000;
   const nativeFade = typeof layers[0].animate === 'function';
   let front = layers[0], back = layers[1];
   let current = 0, prepared = null, preparing = false, fading = false;
-  let stopped = false, captionTimer, fallbackTimer, fade;
+  let stopped = false, captionTimer, fallbackTimer, timer, fade;
   if (nativeFade) hero.classList.add('has-native-fade');
 
   hero.dataset.slideshow = 'running';
@@ -69,10 +70,10 @@ export function initHero(hero, slides) {
 
   function advance() {
     // Do not interrupt a running fade or expose an undecoded image.
-    if (stopped || fading) return;
+    if (stopped || fading) return false;
     if (prepared === null) {
       void prepareNext();
-      return;
+      return false;
     }
     current = prepared;
     prepared = null;
@@ -116,16 +117,24 @@ export function initHero(hero, slides) {
     clearTimeout(captionTimer);
     destination.classList.add('caption-dissolving');
     captionTimer = setTimeout(updateCaption, fadeDuration / 2);
+    return true;
   }
 
-  // Two permanent layers only. A stable independent clock, with no
-  // hover/focus/OS preference gating and no simultaneous zoom animation.
+  // Start the first transition after two seconds; subsequent transitions
+  // start three seconds apart. If a photo needs longer to decode, retry
+  // promptly without interrupting the visible photo or an active dissolve.
+  function schedule(delay) {
+    timer = window.setTimeout(() => {
+      if (stopped) return;
+      schedule(advance() ? duration : 150);
+    }, delay);
+  }
   void prepareNext();
-  const timer = window.setInterval(advance, duration);
+  schedule(initialDuration);
   window.addEventListener('pagehide', e => {
     if (!e.persisted) {
       stopped = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       clearTimeout(captionTimer);
       clearTimeout(fallbackTimer);
       fade?.cancel();

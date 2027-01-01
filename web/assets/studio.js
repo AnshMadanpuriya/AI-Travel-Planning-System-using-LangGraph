@@ -11,9 +11,14 @@ function strip(record){const {_cloud,...rest}=record;return clone(rest)}
 export async function studioRequest(url,{method='GET',body}={}){
   const options={method,cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'},...(typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(15000)}:{})};
   if(method!=='GET'){options.headers['Content-Type']='application/json';options.body=JSON.stringify(body||{})}
-  const response=await fetch('/api/studio'+url,options);
-  let data;try{data=await response.json()}catch{throw new Error('The account service did not return a usable response.')}
-  if(!response.ok){const e=new Error(typeof data.detail==='string'?data.detail:'The request could not be completed.');e.status=response.status;throw e}
+  let response;
+  try{response=await fetch('/api/studio'+url,options)}
+  catch(error){
+    if(error.name==='TimeoutError'||error.name==='AbortError')throw new Error('The account service took too long to respond. Check the server and try again.');
+    throw new Error('Cannot reach the account service. Check your internet connection and that VoyageGraph is running.');
+  }
+  let data;try{data=await response.json()}catch{throw new Error('The account service is unavailable. Check the server and try again.')}
+  if(!response.ok){const e=new Error(typeof data.detail==='string'?data.detail:'The request could not be completed.');e.status=response.status;e.fields=data.fields&&typeof data.fields==='object'?data.fields:{};throw e}
   return data;
 }
 export function createStudio(){
@@ -49,7 +54,17 @@ export function createStudio(){
     return {record,ok:put(record,{dirty:false})};
   }
   async function sign(action,username,password){
-    const res=await studioRequest('/'+action,{method:'POST',body:{username,password}});setAccount(res.account);return account;
+    const res=await studioRequest('/'+action,{method:'POST',body:{username:username.trim(),password}});
+    // A successful POST alone is insufficient: the browser must actually
+    // accept the session cookie before enabling account features.
+    let verified;
+    try{verified=await studioRequest('/session')}
+    catch{throw new Error(action==='register'?'Account created, but the session could not be checked. Try signing in.':'Your sign-in could not be verified. Try again.')}
+    if(!res.account||verified.account?.id!==res.account.id){
+      setAccount(null);
+      throw new Error((action==='register'?'Account created, but sign-in was not completed. ':'Sign-in was not completed. ')+'Allow cookies for this site, use one consistent VoyageGraph address, and try signing in again.');
+    }
+    setAccount(verified.account);return account;
   }
   async function logout(){
     await studioRequest('/logout',{method:'POST'});
@@ -126,30 +141,107 @@ export function createStudio(){
   return {initialize,visible,put,remove,refresh,sync,latest,duplicate,share,revoke,accept,sign,logout,get account(){return account},get offline(){return offline}};
 }
 
+// Keep client hints compatible with backend validation. The server is the
+// final authority and never echoes a password or raw validation input.
+const identifierPattern=/^[A-Za-z0-9_.-]{3,32}$/;
+const emailPattern=/^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+export function validateAuthFields(mode,{username='',password='',confirm_password=''}={}){
+  const fields={},name=username.trim(),local=name.split('@')[0];
+  if(name.length>254||!(identifierPattern.test(name)||(emailPattern.test(name)&&!local.startsWith('.')&&!local.endsWith('.')&&!local.includes('..')))){
+    fields.username='Use a username of 3–32 letters, numbers, dots, underscores or hyphens, or a valid email.';
+  }
+  const length=Array.from(password).length;
+  if(mode==='register'){
+    if(length<12||length>128||!password.trim())fields.password='Choose a password with 12–128 characters.';
+    if(confirm_password!==password||!confirm_password)fields.confirm_password='Enter the same password again.';
+  }else if(length<1||length>128)fields.password='Enter your password.';
+  return fields;
+}
+
 export function mountAccount(holder,studio,{onChange=()=>{},invitation=false}={}){
-  let busy=false,mode='login';
+  let busy=false,mode='login',identifier='';
+  const prefix='vg-auth-'+id();
+  const q=s=>holder.querySelector(s);
   const render=()=>{
     const a=studio.account;
-    holder.innerHTML=a?'<div class="studio-account-signed"><div class="studio-avatar">'+esc(a.username.slice(0,2).toUpperCase())+'</div><div><strong>'+esc(a.username)+'</strong><small>'+(studio.offline?'Offline cached account':'Account workspace')+'</small></div><div class="studio-account-actions"><button class="btn btn-secondary btn-sm" data-account="refresh" '+(busy?'disabled':'')+'>Refresh synced trips</button><button class="btn btn-secondary btn-sm" data-account="logout" '+(busy?'disabled':'')+'>Sign out</button></div></div><p data-account-status class="studio-account-status" role="status"></p>':
-    '<div class="studio-account-intro"><div><h3>'+ (invitation?'Sign in to join the trip':'Take your trips across devices')+'</h3><p>Create an account or sign in to sync saved plans and collaborate.</p></div><div class="studio-account-switch" role="group" aria-label="Account action"><button data-account="login" aria-pressed="'+(mode==='login')+'">Sign in</button><button data-account="register" aria-pressed="'+(mode==='register')+'">Create account</button></div></div><form data-account-form class="studio-account-form"><label class="field"><span>Username</span><input name="username" required minlength="3" maxlength="32" autocapitalize="none" autocomplete="username" placeholder="Choose a username"></label><label class="field"><span>Password</span><input name="password" type="password" required minlength="12" maxlength="128" autocomplete="'+(mode==='login'?'current-password':'new-password')+'" placeholder="At least 12 characters"></label><button type="submit" class="btn" '+(busy?'disabled':'')+'>'+(mode==='login'?'Sign in':'Create account')+'</button></form><p data-account-status class="studio-account-status" role="status"></p>';
+    const registering=mode==='register';
+    holder.innerHTML=a?'<div class="studio-account-signed"><div class="studio-avatar">'+esc(a.username.slice(0,2).toUpperCase())+'</div><div class="studio-account-name"><strong>'+esc(a.username)+'</strong><small>'+(studio.offline?'Offline cached account':'Signed in · Your account')+'</small></div><div class="studio-account-actions"><button type="button" class="btn btn-secondary btn-sm" data-account="refresh" '+(busy?'disabled':'')+'>Refresh synced trips</button><button type="button" class="btn btn-secondary btn-sm" data-account="logout" '+(busy?'disabled':'')+'>Sign out</button></div></div><p data-account-status class="studio-account-status" role="status"></p>':
+    '<div class="studio-account-intro"><div><h3>'+(invitation?'Sign in to join the trip':'Take your trips across devices')+'</h3><p>'+(registering?'Create an account to save and sync trips.':'Sign in to access your synced trips.')+'</p></div><div class="studio-account-switch" role="group" aria-label="Account action"><button type="button" data-account="login" aria-pressed="'+(!registering)+'">Sign in</button><button type="button" data-account="register" aria-pressed="'+registering+'">Create account</button></div></div>'+
+    '<form data-account-form class="studio-account-form '+(registering?'studio-account-register':'')+'" novalidate>'+
+    '<label class="field studio-auth-field"><span>Username or email</span><input name="username" required maxlength="254" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="e.g. voyage_explorer" value="'+esc(identifier)+'" aria-describedby="'+prefix+'-username-hint '+prefix+'-username-error"><small id="'+prefix+'-username-hint" class="studio-auth-hint">'+(registering?'Username: 3–32 letters, numbers, . _ or -; or use an email.':'Use the same username or email you registered with.')+'</small><small id="'+prefix+'-username-error" data-field-error="username" class="studio-auth-error" hidden></small></label>'+
+    '<div class="field studio-auth-field"><label for="'+prefix+'-password">Password</label><div class="studio-password-wrap"><input id="'+prefix+'-password" name="password" type="password" required '+(registering?'minlength="12" ':'')+'maxlength="128" autocomplete="'+(registering?'new-password':'current-password')+'" placeholder="'+(registering?'12 or more characters':'Enter your password')+'" aria-describedby="'+prefix+'-password-hint '+prefix+'-password-error"><button type="button" class="studio-password-toggle" data-account="toggle-password" aria-label="Show password" aria-pressed="false">Show</button></div><small id="'+prefix+'-password-hint" class="studio-auth-hint">'+(registering?'Use a unique password with at least 12 characters.':'Your password is case-sensitive.')+'</small><small id="'+prefix+'-password-error" class="studio-auth-error" data-field-error="password" hidden></small></div>'+
+    (registering?'<label class="field studio-auth-field"><span>Confirm password</span><input name="confirm_password" type="password" required maxlength="128" autocomplete="new-password" placeholder="Repeat your password" aria-describedby="'+prefix+'-confirm-password-error"><small id="'+prefix+'-confirm-password-error" class="studio-auth-error" data-field-error="confirm_password" hidden></small></label>':'')+
+    '<button type="submit" class="btn studio-auth-submit">'+(registering?'Create account':'Sign in')+'</button></form>'+
+    (registering?'<p class="studio-identifier-note">Email is optional and used only as a sign-in identifier. Email verification and password recovery are not available yet.</p>':'')+
+    '<p data-account-status class="studio-account-status" role="status" aria-live="polite"></p>';
   };
-  const setStatus=(message,bad=false)=>{const node=holder.querySelector('[data-account-status]');if(node){node.textContent=message;node.classList.toggle('studio-danger',bad)}};
+  const setStatus=(message,bad=false)=>{const node=q('[data-account-status]');if(node){node.textContent=message;node.classList.toggle('studio-danger',bad)}};
+  function setFieldErrors(fields){
+    const form=q('[data-account-form]');if(!form)return;
+    let first;
+    for(const name of ['username','password','confirm_password']){
+      const input=form.elements.namedItem(name),error=q('[data-field-error="'+name+'"]');
+      if(!input||!error)continue;
+      const message=typeof fields[name]==='string'?fields[name]:'';
+      error.textContent=message;error.hidden=!message;
+      if(message){input.setAttribute('aria-invalid','true');first??=input}
+      else input.removeAttribute('aria-invalid');
+    }
+    first?.focus();
+  }
+  function setFormBusy(value){
+    const form=q('[data-account-form]');if(!form)return;
+    form.setAttribute('aria-busy',String(value));
+    form.querySelectorAll('input,button').forEach(el=>el.disabled=value);
+    holder.querySelectorAll('.studio-account-switch button').forEach(el=>el.disabled=value);
+    form.querySelector('[type="submit"]').textContent=value?(mode==='register'?'Creating account…':'Signing in…'):(mode==='register'?'Create account':'Sign in');
+  }
   holder.addEventListener('click',async e=>{
     const b=e.target.closest('[data-account]');if(!b||busy)return;
     const action=b.dataset.account;
-    if(action==='login'||action==='register'){mode=action;render();return}
+    if(action==='toggle-password'){
+      const show=b.getAttribute('aria-pressed')!=='true';
+      const form=q('[data-account-form]');
+      for(const name of ['password','confirm_password']){
+        const input=form?.elements.namedItem(name);if(input)input.type=show?'text':'password';
+      }
+      b.textContent=show?'Hide':'Show';b.setAttribute('aria-label',show?'Hide password':'Show password');b.setAttribute('aria-pressed',String(show));return;
+    }
+    if(action==='login'||action==='register'){
+      identifier=q('[name="username"]')?.value.trim()||identifier;
+      mode=action;render();q('[name="username"]')?.focus();return;
+    }
     if(action==='logout'&&!confirm('Sign out and remove cached account trips from this device? Local unsynced edits in synced trips will also be removed.'))return;
     busy=true;render();
     try{
       if(action==='refresh'){const r=await studio.refresh();busy=false;render();setStatus(r.message);onChange()}
-      if(action==='logout'){await studio.logout();busy=false;render();setStatus('Signed out.');onChange()}
+      if(action==='logout'){
+        const ok=await studio.logout();busy=false;mode='login';identifier='';render();
+        setStatus(ok?'Signed out.':'Signed out, but cached trips could not be cleared. Check your browser storage.',!ok);onChange()
+      }
     }catch(err){busy=false;render();setStatus(err.message,true)}
+  });
+  holder.addEventListener('input',e=>{
+    const name=e.target.name;if(!['username','password','confirm_password'].includes(name))return;const error=q('[data-field-error="'+name+'"]');
+    if(error){error.textContent='';error.hidden=true;e.target.removeAttribute('aria-invalid')}
   });
   holder.addEventListener('submit',async e=>{
     if(!e.target.matches('[data-account-form]'))return;e.preventDefault();if(busy)return;
-    const f=new FormData(e.target);busy=true;e.target.querySelector('button').disabled=true;setStatus('Connecting…');
-    try{await studio.sign(mode,f.get('username'),f.get('password'));if(!invitation)await studio.refresh().catch(()=>{});busy=false;render();onChange()}
-    catch(err){busy=false;e.target.querySelector('button').disabled=false;setStatus(err.message,true)}
+    const f=Object.fromEntries(new FormData(e.target)),fields=validateAuthFields(mode,f);
+    identifier=f.username.trim();
+    if(Object.keys(fields).length){setFieldErrors(fields);setStatus('Check the highlighted fields and try again.',true);return}
+    setFieldErrors({});busy=true;setFormBusy(true);setStatus('');
+    let message=mode==='register'?'Your account is ready.':'Signed in successfully.';
+    try{
+      await studio.sign(mode,identifier,f.password);
+      if(!invitation){
+        try{const result=await studio.refresh();if(!studio.account)throw new Error('Your session ended. Sign in again.');if(studio.offline)message+=' Trip sync unavailable; retry when online.';else if(result.message!=='Account trips refreshed.')message+=' '+result.message}
+        catch(err){message+=' '+err.message}
+      }
+      busy=false;render();onChange();setStatus(message,!studio.account)
+    }catch(err){
+      busy=false;setFormBusy(false);setFieldErrors(err.fields||{});setStatus(err.message,true);
+    }
   });
   render();
 }

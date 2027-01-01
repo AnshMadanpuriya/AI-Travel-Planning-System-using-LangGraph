@@ -18,6 +18,30 @@ def run():
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        # Observe actual hero transition starts from the slideshow's initialization.
+        page.add_init_script("""
+          window.heroTicks = [];
+          new MutationObserver(records => {
+            for (const record of records) {
+              const el = record.target;
+              if (!el.matches?.('.cinematic-hero')) continue;
+              const index = el.dataset.slideIndex;
+              if (index !== undefined && window.heroTicks.at(-1)?.[0] !== index) {
+                window.heroTicks.push([index, performance.now()]);
+              }
+            }
+          }).observe(document, {subtree: true, attributes: true, attributeFilter:['data-slide-index']});
+        """)
+        page.goto(BASE + "/")
+        expect(page.locator(".cinematic-hero")).to_have_attribute(
+            "data-slide-index", "2", timeout=18000
+        )
+        ticks = page.evaluate("window.heroTicks")
+        first_delay = ticks[1][1] - ticks[0][1]
+        next_delay = ticks[2][1] - ticks[1][1]
+        assert 1750 <= first_delay <= 3200, ticks
+        assert 2750 <= next_delay <= 4200, ticks
+        print(f"Hero timing: first {first_delay:.0f}ms, following {next_delay:.0f}ms")
         page.goto(BASE + "/plan?destination=Jaipur")
         page.locator("#plan-form button[type=submit]").click()
         expect(page.locator(".studio-timeline")).to_be_visible(timeout=20000)
@@ -68,13 +92,53 @@ def run():
         page.goto(BASE + "/trips")
         expect(page.locator(".studio-saved-card")).to_have_count(1)
         page.locator('[data-account="register"]').click()
-        page.locator('[name="username"]').fill("browser-test")
+        page.locator('[name="username"]').fill("bad name")
+        page.locator('[name="password"]').fill("short")
+        page.locator('[name="confirm_password"]').fill("different")
+        page.locator('[data-account-form] button[type="submit"]').click()
+        for name in ("username", "password", "confirm_password"):
+            expect(page.locator(f'[data-field-error="{name}"]')).to_be_visible()
+        page.locator('[name="username"]').fill("  browser-test+voyage@Example.com  ")
         page.locator('[name="password"]').fill("browser-test-password-2027")
+        page.locator('[name="confirm_password"]').fill("browser-test-password-2027")
+        page.locator('[data-account="toggle-password"]').click()
+        expect(page.locator('[name="password"]')).to_have_attribute("type", "text")
+        page.locator('[data-account="toggle-password"]').click()
+        expect(page.locator('[name="password"]')).to_have_attribute("type", "password")
         page.locator('[data-account-form] button[type="submit"]').click()
         expect(page.locator('[data-account="logout"]')).to_be_visible(timeout=15000)
+        expect(page.locator(".studio-account-name")).to_contain_text(
+            "browser-test+voyage@example.com"
+        )
         page.locator('[data-open="0"]').click()
         page.locator("#sync-trip").click()
         expect(page.locator("[data-cloud-status]")).to_contain_text("Synced", timeout=15000)
+        # Sign out, handle duplicate identifier and wrong-password errors, then
+        # restore the synced trip from the server at mobile size.
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.locator('[data-account="logout"]').click()
+        expect(page.locator("[data-account-form]")).to_be_visible()
+        page.set_viewport_size({"width": 390, "height": 900})
+        page.locator('[data-account="register"]').click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
+        page.locator('[name="username"]').fill("browser-test+voyage@example.com")
+        page.locator('[name="password"]').fill("browser-test-password-2027")
+        page.locator('[name="confirm_password"]').fill("browser-test-password-2027")
+        page.locator('[data-account-form] button[type="submit"]').click()
+        expect(page.locator("[data-account-status]")).to_contain_text("Sign in instead")
+        page.locator('[data-account="login"]').click()
+        page.locator('[name="password"]').fill("wrong")
+        page.locator('[data-account-form] button[type="submit"]').click()
+        expect(page.locator("[data-account-status]")).to_contain_text("incorrect")
+        page.locator('[name="password"]').fill("browser-test-password-2027")
+        page.locator('[data-account-form] button[type="submit"]').click()
+        expect(page.locator('[data-account="logout"]')).to_be_visible(timeout=15000)
+        expect(page.locator(".studio-saved-card")).to_have_count(1)
+        page.reload()
+        expect(page.locator('[data-account="logout"]')).to_be_visible()
+        expect(page.locator(".studio-saved-card")).to_have_count(1)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.locator('[data-open="0"]').click()
         page.locator("#share-trip").click()
         page.locator('[data-share="view"]').click()
         link = page.locator("[data-share-link]")
