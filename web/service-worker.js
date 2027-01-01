@@ -2,7 +2,7 @@
 const BUILD='__ASSET_VERSION__';
 const CACHE='voyagegraph-shell-'+BUILD;
 const assets=[
-  'styles.css','app.js','home-motion.js','budget.js','map-planner.js','trip-editor.js','studio.js','trip-pdf.js',
+  'styles.css','app.js','home-motion.js','budget.js','map-planner.js','trip-editor.js','studio.js','trip-pdf.js','travel-results.js',
   'destinations.json','hero-photos.json','vendor/leaflet/leaflet.js','vendor/leaflet/leaflet.css',
   'vendor/pdf/jspdf.umd.min.js','vendor/pdf/VoyageGraphPDFSans.ttf',
 ];

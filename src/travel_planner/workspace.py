@@ -206,57 +206,66 @@ async def run_tasks(
     if not tasks:
         return []
     graph = StateGraph(WorkspaceState)
+    pricing_agents = {"Outbound", "Return", "Stays"}
+    budget_tasks = [task for task in tasks if task.tool == "build_smart_trip_budget"]
+    independent = [task for task in tasks if task.tool != "build_smart_trip_budget"]
+    pricing_pending = sum(task.agent in pricing_agents for task in independent)
+    pricing_results: list[dict] = []
+    pricing_ready = asyncio.Event()
+    if not pricing_pending:
+        pricing_ready.set()
 
     def make_node(task: Task):
         async def node(state: WorkspaceState) -> WorkspaceState:
+            nonlocal pricing_pending
             result = await execute_task(client, task, timeout)
             if on_result:
                 on_result(result)
+            if task.agent in pricing_agents:
+                pricing_results.append(result)
+                pricing_pending -= 1
+                if pricing_pending == 0:
+                    pricing_ready.set()
             return {"evidence": [result]}
 
         return node
 
     names = []
-    budget_tasks = []
-    for index, task in enumerate(tasks):
-        if task.tool == "build_smart_trip_budget":
-            budget_tasks.append(task)
-            continue
+    for index, task in enumerate(independent):
         name = f"agent_{index}"
         names.append(name)
         graph.add_node(name, make_node(task))
         graph.add_edge(START, name)
 
-    if budget_tasks:
-
-        async def reconcile(state: WorkspaceState) -> WorkspaceState:
-            # Only relevant search outcomes cross the MCP boundary for reconciliation.
-            inputs = [
-                item
-                for item in state["evidence"]
-                if item.get("agent") in {"Outbound", "Return", "Stays"}
-            ]
-            results = []
-            for task in budget_tasks:
-                result = await execute_task(
-                    client,
-                    Task(task.agent, task.tool, {**task.arguments, "evidence": inputs}),
-                    min(timeout, 3),
-                )
-                # Avoid duplicating provider payloads in the public trace.
-                result["arguments"] = task.arguments
-                if on_result:
-                    on_result(result)
-                results.append(result)
-            return {"evidence": results}
-
-        graph.add_node("reconcile_budget", reconcile)
-        graph.add_edge(names if names else START, "reconcile_budget")
-        graph.add_edge("reconcile_budget", END)
-    else:
+    async def search():
+        if not names:
+            return []
         graph.add_edge(names, END)
-    result = await graph.compile().ainvoke({"evidence": []})
-    return result["evidence"]
+        return (await graph.compile().ainvoke({"evidence": []}))["evidence"]
+
+    async def reconcile():
+        # The budget depends only on price searches, not the slower weather,
+        # discovery or optional road checks. Keep its calculation in MCP.
+        if not budget_tasks:
+            return []
+        await pricing_ready.wait()
+        results = []
+        for task in budget_tasks:
+            result = await execute_task(
+                client,
+                Task(task.agent, task.tool, {**task.arguments, "evidence": list(pricing_results)}),
+                min(timeout, 5),
+            )
+            result["arguments"] = task.arguments
+            if on_result:
+                on_result(result)
+            results.append(result)
+        return results
+
+    async with asyncio.TaskGroup() as group:
+        searches = group.create_task(search())
+        budgets = group.create_task(reconcile())
+    return searches.result() + budgets.result()
 
 
 async def fetch_evidence(

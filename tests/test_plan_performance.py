@@ -172,7 +172,8 @@ def test_fast_trip_does_not_invoke_llm_and_preserves_live_search(monkeypatch):
 
     async def fetch(tasks, **timeouts):
         called.extend(task.agent for task in tasks)
-        assert timeouts["session_timeout"] == 18
+        assert timeouts["session_timeout"] == 65
+        assert "request_timeout_seconds" not in timeouts
         assert timeouts["task_timeout"] < timeouts["session_timeout"]
         return fixture_evidence(tasks)
 
@@ -255,3 +256,135 @@ def test_ai_deadline_keeps_complete_day_cards(monkeypatch):
     assert len(result["days"]) == trip().days
     assert result["ai_days"] == 0
     assert result["fallback_days"] == trip().days - 2
+
+
+def test_budget_runs_before_unrelated_slow_search():
+    async def scenario():
+        budget_ready = asyncio.Event()
+
+        class ClientFixture:
+            async def call_tool(self, name, args):
+                if name == "slow_weather":
+                    # Old graph waited for Weather before the Budget node.
+                    await asyncio.wait_for(budget_ready.wait(), 1)
+                    return SimpleNamespace(data={"source": "weather fixture"}, is_error=False)
+                if name == "build_smart_trip_budget":
+                    assert {r["agent"] for r in args["evidence"]} == {"Outbound", "Return"}
+                    budget_ready.set()
+                    return SimpleNamespace(data={"version": 1}, is_error=False)
+                return SimpleNamespace(data={"source": "price fixture"}, is_error=False)
+
+        return await workspace.run_tasks(
+            [
+                Task("Outbound", "price", {}),
+                Task("Return", "price", {}),
+                Task("Weather", "slow_weather", {}),
+                Task("Budget", "build_smart_trip_budget", {}),
+            ],
+            ClientFixture(),
+            timeout=3,
+        )
+
+    result = asyncio.run(scenario())
+    assert all(row["status"] == "success" for row in result), result
+
+
+def test_london_trip_preserves_budget_when_flights_and_road_fail(monkeypatch):
+    monkeypatch.setenv("PLAN_LIVE_TIMEOUT_SECONDS", "18")  # prior low setting
+    monkeypatch.delenv("OSRM_BASE_URL", raising=False)
+    monkeypatch.delenv("OSRM_WALK_BASE_URL", raising=False)
+
+    async def fetch(tasks, **timeouts):
+        assert timeouts["session_timeout"] == 65
+        assert timeouts["task_timeout"] >= 55
+        assert "request_timeout_seconds" not in timeouts
+        rows = fixture_evidence(tasks)
+        for row in rows:
+            if row["agent"] in {"Outbound", "Return", "Route", "Budget"}:
+                row.update(status="error", result={"error": "provider fixture timeout"})
+            elif row["agent"] == "Weather":
+                row.update(status="success", result={"source": "fixture"})
+        return rows
+
+    monkeypatch.setattr(web_app, "fetch_evidence", fetch)
+    response = TestClient(web_app.app).post(
+        "/api/plan",
+        json=request_data(destination="London", include_route=True, budget_inr=800000, travelers=1),
+    )
+    assert response.status_code == 200
+    plan = response.json()
+    by_agent = {r["agent"]: r for r in plan["evidence"]}
+    assert by_agent["Route"]["optional"]
+    assert by_agent["Budget"]["status"] == "success"
+    assert by_agent["Budget"]["execution"] == "local_fallback"
+    assert plan["budget"]["target_paise"] == 80_000_000
+    assert "outbound" in plan["budget"]["missing_searches"]
+    assert "return" in plan["budget"]["missing_searches"]
+    assert by_agent["Outbound"]["status"] == "error"  # never fake a live fare
+    assert plan["partial"]
+    assert len(plan["draft"]["days"]) == trip().days
+
+
+def test_optional_route_failure_does_not_mark_plan_partial(monkeypatch):
+    monkeypatch.delenv("OSRM_BASE_URL", raising=False)
+    monkeypatch.delenv("OSRM_WALK_BASE_URL", raising=False)
+
+    async def fetch(tasks, **kwargs):
+        rows = fixture_evidence(tasks)
+        for row in rows:
+            if row["agent"] == "Weather":
+                row.update(status="success", result={"source": "fixture"})
+            elif row["agent"] == "Route":
+                row.update(status="error", result={"error": "HTTP 404"})
+        return rows
+
+    monkeypatch.setattr(web_app, "fetch_evidence", fetch)
+    response = TestClient(web_app.app).post(
+        "/api/plan", json=request_data(destination="London", include_route=True)
+    )
+    assert response.status_code == 200
+    assert response.json()["partial"] is False
+
+
+def test_preview_is_complete_and_does_not_call_providers(monkeypatch):
+    async def never(*args, **kwargs):
+        raise AssertionError("Preview must not call MCP or an LLM")
+
+    monkeypatch.setattr(web_app, "fetch_evidence", never)
+    monkeypatch.setattr(web_app, "synthesize_itinerary", never)
+    client = TestClient(web_app.app)
+    response = client.post(
+        "/api/plan/preview", json=request_data(destination="London", ai_draft=True)
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["preview"] is True
+    assert len(data["draft"]["days"]) == trip().days
+    assert "evidence" not in data
+    assert data["draft"]["ai_days"] == 0
+    assert (
+        client.post("/api/plan/preview", json=request_data(destination="Indore")).status_code == 422
+    )
+
+
+def test_standalone_flight_retry_uses_reliable_deadline(monkeypatch):
+    monkeypatch.setenv("PLAN_LIVE_TIMEOUT_SECONDS", "70")
+
+    async def fetch(tasks, **kwargs):
+        assert tasks[0].tool == "search_flights"
+        assert kwargs["session_timeout"] == 70
+        assert kwargs["task_timeout"] == 62
+        assert "request_timeout_seconds" not in kwargs
+        return fixture_evidence(tasks)
+
+    monkeypatch.setattr(web_app, "fetch_evidence", fetch)
+    response = TestClient(web_app.app).post(
+        "/api/search/flights",
+        json={
+            "origin": "London",
+            "destination": "Indore",
+            "departure": str(trip().return_date),
+            "travelers": 1,
+        },
+    )
+    assert response.status_code == 200

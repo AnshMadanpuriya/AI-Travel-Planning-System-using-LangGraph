@@ -41,7 +41,7 @@ class Settings:
     planner_timeout_seconds: int = 55
     groq_max_output_tokens: int = 1536
     groq_tpm_budget: int = 8000
-    plan_live_timeout_seconds: int = 18
+    plan_live_timeout_seconds: int = 70
     plan_ai_timeout_seconds: int = 16
     plan_map_timeout_seconds: int = 5
 
@@ -58,7 +58,7 @@ class Settings:
             groq_max_output_tokens=min(_positive_int("GROQ_MAX_OUTPUT_TOKENS", 1536), 1536),
             groq_tpm_budget=_positive_int("GROQ_TPM_BUDGET", 8000),
             plan_live_timeout_seconds=min(
-                max(_positive_int("PLAN_LIVE_TIMEOUT_SECONDS", 18), 8), 40
+                max(_positive_int("PLAN_LIVE_TIMEOUT_SECONDS", 70), 65), 90
             ),
             plan_ai_timeout_seconds=min(_positive_int("PLAN_AI_TIMEOUT_SECONDS", 16), 42),
             plan_map_timeout_seconds=min(_positive_int("PLAN_MAP_TIMEOUT_SECONDS", 5), 12),

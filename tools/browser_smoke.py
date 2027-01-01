@@ -51,14 +51,19 @@ def run():
         expect(page.locator(".studio-road-route")).to_contain_text("123.4 km")
         expect(page.locator(".studio-road-route")).to_contain_text("2 h")
         expect(page.locator(".studio-road-alternatives")).to_contain_text("130.1 km")
-        expect(page.locator(".studio-road-route")).to_contain_text("alternate verified route shown")
+        expect(page.locator(".studio-road-route")).to_contain_text(
+            "An alternative travel data source was used."
+        )
         for width in (390, 320):
             page.set_viewport_size({"width": width, "height": 850})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), width
             expect(page.locator("header .brand")).to_be_visible()
         page.locator("#search-form [name=destination]").fill("Unavailable City")
         page.locator("#search-form button").click()
-        expect(page.locator(".provider-issue")).to_contain_text("HTTP 404")
+        expect(page.locator(".travel-option-empty")).to_contain_text(
+            "A verified driving route is not available"
+        )
+        expect(page.locator("#results")).not_to_contain_text("HTTP 404")
         expect(page.locator(".studio-road-external a")).to_be_visible()
         assert page.locator(".studio-road-route").count() == 0
         page.set_viewport_size({"width": 1440, "height": 1000})
@@ -66,6 +71,7 @@ def run():
         expect(page.locator("#ai-draft")).to_be_enabled()
         expect(page.locator("#ai-draft")).not_to_be_checked()
         page.locator("#plan-form button[type=submit]").click()
+        expect(page.locator(".trip-live-preview")).to_be_visible(timeout=5000)
         expect(page.locator(".studio-timeline")).to_be_visible(timeout=20000)
         expect(page.locator(".studio-compact-map .leaflet-container")).to_be_visible(timeout=20000)
         activities = page.locator(".studio-activity")

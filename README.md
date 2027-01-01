@@ -67,19 +67,26 @@ This is not production hosting.
 ### Itinerary and missing-provider behavior
 
 The planner always returns a structured itinerary with exactly the requested dates.
-Quick plan is the default: all configured live-search agents still run in parallel,
-with a shared 18-second live-search deadline (including MCP startup). Completed
-results are retained if another provider times out. The budget and itinerary have
-deterministic fallbacks; unavailable live prices or durations are never invented.
+The planner displays a suggested schedule immediately while the configured live-search
+agents finish in parallel. The full plan replaces that preview when the search finishes.
+A session allows up to 70 seconds by default, not a fixed delay; completed results
+are retained if a provider fails. Older values below 65 seconds are raised to 65
+to give multi-step flight searches sufficient time. The provider HTTP timeout
+(`REQUEST_TIMEOUT_SECONDS`) is no longer shortened by the trip planner.
 Outbound and return flight agents share the same in-flight city/airport lookups.
-Optional map optimization runs for up to five seconds, within the remaining quick-plan
-budget; map clustering and on-demand routing remain available if it times out.
-Enable **Add detailed AI personalization** to request extra AI-written activities
-(up to 16 seconds of additional refinement, in parallel with map optimization).
-These are best-effort server processing budgets, not guarantees for connection or
-queue time. Tune `PLAN_LIVE_TIMEOUT_SECONDS`, `PLAN_AI_TIMEOUT_SECONDS` and
-`PLAN_MAP_TIMEOUT_SECONDS` in `.env` if your providers need more time.
-Standalone Travel tools retain their longer search deadlines.
+Budget reconciliation waits only for flight/hotel price searches, not unrelated agents.
+If its MCP call cannot finish, the identical deterministic budget calculation runs
+locally and still uses all completed price searches; missing prices remain allowances.
+Road routing is optional; enable only for a trip where you intend to compare driving.
+No raw provider diagnostics are displayed in the traveler UI; a missing live result
+is presented as a neutral search option with a retry link. Data sources retain
+successful snapshots, while technical outcomes remain available in API evidence.
+Optional map optimization has a five-second budget; geographic clustering and
+on-demand routes remain available. Enable **Add detailed AI personalization** for
+extra AI-written activities (up to 16 seconds, in parallel with map optimization).
+Server timing budgets are best effort, not guaranteed network or queue times.
+Tune `PLAN_LIVE_TIMEOUT_SECONDS`, `PLAN_AI_TIMEOUT_SECONDS` and
+`PLAN_MAP_TIMEOUT_SECONDS` in `.env` if needed.
 AI personalization (when enabled) enriches the middle days in small JSON batches;
 invalid or truncated responses leave the complete fallback day cards intact.
 Arrival and departure days stay flexible. Places found through MCP retain their

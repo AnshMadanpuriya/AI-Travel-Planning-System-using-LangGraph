@@ -1,5 +1,6 @@
 """Local-only fixture provider server for repeatable browser smoke checks."""
 
+import asyncio
 import os
 import tempfile
 
@@ -9,6 +10,9 @@ import web_app
 
 
 async def fake_fetch(tasks, **kwargs):
+    if any(t.agent == "Outbound" for t in tasks):
+        # Let the preview become visible before the fixture trip completes.
+        await asyncio.sleep(1.2)
     out = []
     for t in tasks:
         result = {}

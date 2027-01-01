@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import time
 from dataclasses import asdict
@@ -39,6 +40,7 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 app = FastAPI(title="VoyageGraph Travel API", version="2.2")
 app.include_router(studio_router)
+logger = logging.getLogger("uvicorn.error")
 
 
 @app.exception_handler(RequestValidationError)
@@ -107,6 +109,7 @@ for _asset in (
     "assets/budget.js",
     "assets/map-planner.js",
     "assets/studio.js",
+    "assets/travel-results.js",
     "assets/trip-editor.js",
     "assets/trip-pdf.js",
     "assets/vendor/pdf/jspdf.umd.min.js",
@@ -272,25 +275,41 @@ async def health():
     }
 
 
-@app.post("/api/plan")
-async def create_plan(payload: PlanRequest):
+def validated_trip(payload: PlanRequest) -> tuple[TripBrief, list[Task]]:
     brief = TripBrief(**payload.model_dump(exclude={"ai_draft"}))
     try:
-        tasks = trip_tasks(brief)
+        return brief, trip_tasks(brief)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.post("/api/plan/preview")
+async def preview_plan(payload: PlanRequest):
+    """Instant suggested schedule, explicitly separate from live provider results."""
+    brief, _ = validated_trip(payload)
+    return {"draft": build_itinerary_cards(brief, []), "preview": True}
+
+
+@app.post("/api/plan")
+async def create_plan(payload: PlanRequest):
+    brief, tasks = validated_trip(payload)
     settings = Settings.from_env()
     async with provider_slots:
         started = time.monotonic()
         live_timeout = settings.plan_live_timeout_seconds
-        # Keep standalone Travel tools generous; the combined trip has a
-        # tighter deadline and preserves any agents that complete in time.
+        # Flight search can require both airport autocomplete and fare lookup.
+        # Do not shrink the configured HTTP timeout just to finish the UI sooner.
+        # The preview endpoint is independent of this bounded provider session.
         evidence = await fetch_evidence(
             tasks,
             session_timeout=live_timeout,
-            task_timeout=max(4, live_timeout - 4),
-            request_timeout_seconds=max(5, (live_timeout - 2) // 2),
+            task_timeout=live_timeout - 8,
         )
+        for item in evidence:
+            if item.get("tool") == "get_driving_route":
+                item["optional"] = True
+            if item.get("status") != "success":
+                logger.info("Trip search %s: %s", item.get("agent"), item.get("status"))
         live_elapsed = time.monotonic() - started
         draft = build_itinerary_cards(brief, evidence)
         places = available_places(evidence)
@@ -359,10 +378,26 @@ async def create_plan(payload: PlanRequest):
         None,
     )
     if budget is None:
-        # Same deterministic forecast remains usable even if the MCP session failed.
+        # The dashboard is a real calculation even when its MCP call is late.
+        # Reconcile with the provider results that actually arrived; missing
+        # prices remain editable allowances, never invented live quotes.
         budget = build_smart_budget(
             brief.budget_inr, brief.reserve_percent, brief.days, brief.travelers, evidence
         )
+        task = next(task for task in tasks if task.tool == "build_smart_trip_budget")
+        local_budget = {
+            **asdict(task),
+            "status": "success",
+            "execution": "local_fallback",
+            "result": {**budget, "source": "Local budget calculation"},
+            "elapsed_seconds": 0,
+        }
+        for index, item in enumerate(evidence):
+            if item.get("tool") == task.tool:
+                evidence[index] = local_budget
+                break
+        else:
+            evidence.append(local_budget)
     map_snapshot = map_plan(brief, draft, evidence, places, matrix)
     return {
         "brief": asdict(brief),
@@ -500,6 +535,13 @@ def search_tasks(kind: str, p: SearchRequest) -> list[Task]:
 async def search(kind: str, payload: SearchRequest):
     tasks = search_tasks(kind, payload)
     async with provider_slots:
+        if kind == "flights":
+            live_timeout = Settings.from_env().plan_live_timeout_seconds
+            return {
+                "evidence": await fetch_evidence(
+                    tasks, session_timeout=live_timeout, task_timeout=live_timeout - 8
+                )
+            }
         return {"evidence": await fetch_evidence(tasks)}
 
 
