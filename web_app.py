@@ -81,7 +81,6 @@ PAGES = {
     "weather",
     "routes",
     "trips",
-    "photo-credits",
 }
 
 
@@ -255,7 +254,8 @@ async def destination_page(slug: str):
 
 
 @app.get("/about", include_in_schema=False)
-async def legacy_about():
+@app.get("/photo-credits", include_in_schema=False)
+async def legacy_information_pages():
     return RedirectResponse("/", status_code=307)
 
 

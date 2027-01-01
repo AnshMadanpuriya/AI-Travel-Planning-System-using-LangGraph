@@ -116,7 +116,6 @@ html { scroll-behavior: smooth; }
 .hero-destination-category { display:block; font-size:.76rem; letter-spacing:.08em; text-transform:uppercase; color:#e0ede9; font-weight:700; margin-bottom:7px; }
 .hero-destination-title { display:flex; align-items:center; justify-content:flex-end; gap:12px; color:#fff; }
 .hero-destination-title strong { font-size:clamp(1.9rem,3.3vw,3.2rem); line-height:1.04; letter-spacing:-.045em; }
-.hero-credit { display:block; font-size:.7rem; color:#d5e5e4; margin-top:8px; text-decoration:underline; text-underline-offset:3px; }
 .home-page .hero-copy { animation:home-entrance .8s cubic-bezier(.2,.65,.3,1) both; }
 @keyframes home-entrance { from { opacity:0; translate:0 18px; } to { opacity:1; translate:0 0; } }
 .home-page .home-search { margin:-34px 28px 0; z-index:5; box-shadow:0 16px 44px #14323a22; }
@@ -158,7 +157,6 @@ html { scroll-behavior: smooth; }
  .hero-destination-title { justify-content:flex-start; }
  .hero-destination-title strong { font-size:1.9rem; }
  .hero-destination-category { font-size:.66rem; }
- .hero-credit { font-size:.68rem; }
  .home-page .home-search { margin:10px 0 0; border-radius:16px; }
  .home-discovery { scroll-margin-top:65px; }
 }
@@ -184,13 +182,18 @@ html { scroll-behavior: smooth; }
 }
 
 
-/* Attribution is accessible without cluttering the main travel experience. */
-.footer-attribution { display:inline-block; margin-left:12px; color:inherit; text-decoration:underline; text-underline-offset:3px; }
-.photo-credits-page { max-width:960px; padding-bottom:60px; }
-.photo-credits-page .page-head { padding-bottom:18px; }
-.photo-credits-page .page-head h1 { font-size:clamp(1.8rem,3.4vw,2.6rem); }
-.photo-credits-page .photo-list { list-style:none; padding:0; margin:0; gap:0; }
-.photo-credits-page .photo-list li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:8px 22px; padding:13px 0; border-bottom:1px solid var(--line); font-size:.9rem; scroll-margin-top:100px; overflow-wrap:anywhere; }
-.photo-credits-page .photo-list li:last-child { border-bottom:0; }
-.photo-credits-page .photo-list li:target,.photo-credits-page .photo-list li.is-targeted { background:#eaf1ec; border-radius:8px; padding-inline:10px; }
-@media(max-width:600px) { .photo-credits-page .photo-list li { grid-template-columns:1fr; } }
+/* Small per-photo information buttons keep attribution available on demand. */
+.photo-info-button { display:inline-grid; place-items:center; flex:none; width:32px; height:32px; padding:0; border:1px solid #ffffff85; border-radius:50%; background:#102f38a3; color:white; line-height:1; }
+.photo-info-button span { font-family:Georgia,serif; font-style:italic; font-weight:700; font-size:1rem; }
+.photo-info-button:hover { background:#102f38; border-color:white; }
+.home-feature-photo { position:relative; }
+.home-feature-photo > .photo-info-button { position:absolute; right:14px; bottom:14px; }
+.destination-hero > .photo-info-button { position:absolute; top:16px; right:16px; z-index:2; }
+.photo-info-dialog { width:min(420px,calc(100% - 32px)); max-width:none; padding:0; border:1px solid var(--line); border-radius:18px; color:var(--ink); background:var(--white); box-shadow:0 18px 80px #102e3950; }
+.photo-info-dialog::backdrop { background:#06232b65; }
+.photo-info-content { position:relative; padding:25px; overflow-wrap:anywhere; }
+.photo-info-content h2 { font-size:1.35rem; padding-right:38px; margin:0 0 12px; }
+.photo-info-content p { font-size:.92rem; line-height:1.55; margin:8px 0; }
+.photo-info-content a { color:var(--brand); text-decoration:underline; }
+.photo-info-content small { display:block; margin-top:12px; color:var(--muted); font-size:.77rem; }
+.photo-info-close { position:absolute; right:13px; top:12px; width:34px; height:34px; display:grid; place-items:center; padding:0; border:none; border-radius:50%; color:var(--ink); background:#edf2ef; font-size:1.35rem; line-height:1; }

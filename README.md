@@ -74,9 +74,8 @@ hotel prices are search-time snapshots, not booking guarantees.
 | /weather | Weather search |
 | /routes | Driving distance / duration |
 | /trips | Browser-local saved trips, remove, reopen and export |
-| /photo-credits | Standalone photograph attribution and license links (discreet footer and photo links) |
 
-The destination catalogue lives in `web/assets/destinations.json`; the browser and route allowlist share it. To add a place, add a unique slug, category metadata and a licensed local JPEG with credit. See [photo credits](docs/PHOTO_CREDITS.md).
+The destination catalogue lives in `web/assets/destinations.json`; the browser and route allowlist share it. To add a place, add a unique slug, category metadata and a licensed local JPEG with credit. See [photo credits](docs/PHOTO_CREDITS.md). The website includes only a small photo-information icon on the relevant photo, which opens the individual attribution and license; there is no separate credits page.
 
 The homepage uses native CSS transitions and animations plus a small `home-motion.js` module—no third-party animation CDN. The control-free slideshow automatically transitions every 3 seconds, with a 2-second eased opacity dissolve. Two permanent image layers are used, with the next image decoded before switching and no concurrent zoom animation. It continues rotating even when the hero is hovered, focused, or the OS requests reduced motion; the gentle opacity-only dissolve and photo rotation remain active even under reduced motion. The HTML shell is not cached and the app, motion module and data use a shared content-based asset version, refreshed on server restart. Three additional licensed photographs are described in `web/assets/hero-photos.json`. Search suggestions use the local catalogue while allowing any typed city.
 

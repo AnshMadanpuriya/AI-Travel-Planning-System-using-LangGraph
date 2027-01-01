@@ -24,7 +24,6 @@ client = TestClient(web_app.app)
         "/weather",
         "/routes",
         "/trips",
-        "/photo-credits",
     ],
 )
 def test_web_pages(page):
@@ -34,19 +33,25 @@ def test_web_pages(page):
     assert "/assets/app.js" in response.text
 
 
-def test_public_technical_page_removed_but_photo_credits_remain():
-    response = client.get("/about", follow_redirects=False)
-    assert response.status_code == 307
-    assert response.headers["location"] == "/"
+def test_public_information_pages_removed_but_individual_attribution_remains():
+    for path in ("/about", "/photo-credits"):
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 307
+        assert response.headers["location"] == "/"
     html = client.get("/").text
     assert 'href="/about"' not in html
-    assert 'href="/photo-credits"' in html
+    assert 'href="/photo-credits"' not in html
     assert "How it works" not in html
     app_js = client.get("/assets/app.js").text
     assert "How VoyageGraph works" not in app_js
     assert "Provider configuration" not in app_js
-    assert "function photoCreditsPage()" in app_js
-    assert "const photos=[...destinations,...heroExtras]" in app_js
+    assert "function photoCreditsPage()" not in app_js
+    assert "function openPhotoInfo(id)" in app_js
+    assert 'aria-label="About this photo"' in app_js
+    assert "Wikimedia Commons" in app_js
+    assert "d.licenseUrl" in app_js
+    assert "dialog.showModal()" in app_js
+    assert "credit.dataset.photoInfo = slide.asset" in client.get("/assets/home-motion.js").text
     for forbidden in ("Groq key required", "Set OSRM_BASE_URL", "LangGraph + MCP"):
         assert forbidden not in app_js
     assert client.get("/api/health").status_code == 200

@@ -25,7 +25,7 @@ export function initHero(hero, slides) {
     const slide = slides[current];
     location.textContent = slide.label;
     category.textContent = slide.d.country + ' · ' + slide.d.theme;
-    credit.href = '/photo-credits#photo-' + encodeURIComponent(slide.asset);
+    credit.dataset.photoInfo = slide.asset;
     destination.classList.remove('caption-dissolving');
   }
 

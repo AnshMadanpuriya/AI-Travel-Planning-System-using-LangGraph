@@ -26,7 +26,7 @@ const esc = value => String(value ?? 'Not provided').replace(/[&<>"']/g, s => ({
 const photo = d => '/assets/photos/'+d.id+'.jpg';
 const query = new URLSearchParams(location.search);
 const path = location.pathname.replace(/\/$/, '') || '/';
-const heroExtras = path==='/'||path==='/photo-credits'
+const heroExtras = path==='/'
  ? await fetch('/assets/hero-photos.json'+assetVersion,{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[])
  : [];
 
@@ -36,9 +36,30 @@ const ymd = val => /^\d{4}-\d{2}-\d{2}$/.test(val || '') ? val : '';
 const today = localDate(0);
 const interestOptions = ['Nature','Local food','Culture','Beaches','History','Museums','Shopping','Photography'];
 const sourceLink = url => {try {const parsed=new URL(url);return parsed.protocol==='https:'&&!parsed.username&&!parsed.password ? parsed.href : null}catch{return null}};
-const photoCredit = d => '<a href="https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(d.file)+'" target="_blank" rel="noopener noreferrer">'+esc(d.credit)+'</a> · <a href="'+esc(d.licenseUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(d.license)+'</a>';
-const creditUrl = id => '/photo-credits#photo-'+encodeURIComponent(id);
-const creditLink = d => '<a href="'+esc(creditUrl(d.id))+'">Photo credit</a>';
+// Credits stay attached to the individual photograph, not a separate website page.
+const photoInfoButton = (d, hero=false) => '<button type="button" class="photo-info-button" data-photo-info="'+esc(d.id)+'" '+(hero?'data-hero-credit ':'')+'aria-label="About this photo" aria-haspopup="dialog" title="About this photo"><span aria-hidden="true">i</span></button>';
+function openPhotoInfo(id){
+ const d=[...destinations,...heroExtras].find(photo=>photo.id===id);
+ if(!d)return;
+ let dialog=document.querySelector('#photo-info-dialog');
+ if(!dialog){
+  dialog=document.createElement('dialog');
+  dialog.id='photo-info-dialog';
+  dialog.className='photo-info-dialog';
+  dialog.setAttribute('aria-labelledby','photo-info-title');
+  document.body.append(dialog);
+  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
+ }
+ const source='https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(d.file);
+ const title=d.file.replace(/_/g,' ').replace(/\.[^.]+$/,'');
+ dialog.innerHTML='<div class="photo-info-content"><button type="button" class="photo-info-close" aria-label="Close photo information" autofocus>×</button><h2 id="photo-info-title">'+esc(d.label||d.name)+'</h2><p>Photograph by <strong>'+esc(d.credit)+'</strong></p><p><a href="'+esc(source)+'" target="_blank" rel="noopener noreferrer">'+esc(title)+'</a> · <a href="'+esc(d.licenseUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(d.license)+'</a></p><small>Wikimedia Commons · Resized and cropped for display.</small></div>';
+ dialog.querySelector('.photo-info-close').addEventListener('click',()=>dialog.close());
+ if(!dialog.open)dialog.showModal();
+}
+main.addEventListener('click',e=>{
+ const trigger=e.target.closest('[data-photo-info]');
+ if(trigger)openPhotoInfo(trigger.dataset.photoInfo);
+});
 const pageHead = (title,desc) => '<div class="page-head"><span class="breadcrumb"><a href="/">Home</a> / '+esc(title)+'</span><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div>';
 function field(label,name,value='',type='text',attrs='') {return '<label class="field"><span>'+esc(label)+'</span><input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>'}
 function selectField(label,name,options,value) {return '<label class="field"><span>'+esc(label)+'</span><select name="'+name+'">'+options.map(x=>'<option '+(x===value?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>'}
@@ -99,8 +120,7 @@ function home(){
    </div>
    <div class="hero-destination" aria-live="off">
     <span class="hero-destination-category" data-hero-category>${esc(first.d.country+' · '+first.d.theme)}</span>
-    <div class="hero-destination-title"><strong data-hero-location>${esc(first.label)}</strong></div>
-    <a class="hero-credit" data-hero-credit href="${esc(creditUrl(first.asset))}">Photo credit</a>
+    <div class="hero-destination-title"><strong data-hero-location>${esc(first.label)}</strong>${photoInfoButton(first.credit,true)}</div>
    </div>
   </section>
   <form class="quick-search home-search" action="/plan" method="get">
@@ -116,7 +136,7 @@ function home(){
   ${filters()}<div class="cards" id="destination-grid"></div>
  </section>
  <section class="soft-section home-feature"><div class="wrap feature-band" data-home-reveal>
-  <div class="home-feature-photo"><img src="/assets/photos/kerala.jpg" alt="Houseboat on the Kerala backwaters" loading="lazy" decoding="async"><p class="picture-credit">${creditLink(destinations.find(d=>d.id==='kerala'))}</p></div>
+  <div class="home-feature-photo"><img src="/assets/photos/kerala.jpg" alt="Houseboat on the Kerala backwaters" loading="lazy" decoding="async">${photoInfoButton(destinations.find(d=>d.id==='kerala'))}</div>
   <div><span class="eyebrow">Travel your way</span><h2>One plan. All the details.</h2><p>Tell us what matters, then explore available routes, stays, experiences and weather in one place.</p><div class="steps"><div class="step"><b>1</b><p>Choose your destination, dates and budget.</p></div><div class="step"><b>2</b><p>Compare evidence from independent live searches.</p></div><div class="step"><b>3</b><p>Refine your itinerary and save it for later.</p></div></div><a href="/plan" class="btn">Build a trip ↗</a></div>
  </div></section>
  <section class="section wrap home-tools" data-home-reveal><div class="section-heading"><div><h2>Everything for the journey</h2><p>Search one travel component or create an entire itinerary.</p></div></div><div class="grid-3">${toolCards()}</div></section>`;
@@ -131,7 +151,7 @@ function destinationList(){
  filterCards();
 }
 function destinationDetail(d){
- main.innerHTML='<div class="wrap"><div class="page-head" style="padding-bottom:0"><span class="breadcrumb"><a href="/">Home</a> / <a href="/destinations">Destinations</a> / '+esc(d.name)+'</span></div><div class="destination-hero"><img src="'+photo(d)+'" alt="'+esc(d.name+' photograph')+'"><div><span>'+esc(d.country+' · '+d.themes.join(' · '))+'</span><h1>'+esc(d.name)+'</h1><p>'+esc(d.description)+'</p></div></div><p class="picture-credit">'+creditLink(d)+'</p><div class="detail-grid"><div><div class="panel"><h2>Make it yours</h2><p class="muted">Ideas to shape your trip. Availability, admission and opening hours require live verification.</p><div class="grid-3">'+d.things.map(t=>'<div class="step-card"><h3>'+esc(t)+'</h3></div>').join('')+'</div></div><div class="panel"><h2>Explore before you go</h2><p class="muted">Search current providers for this destination.</p><div class="filter-row"><a class="btn btn-secondary" href="/experiences?destination='+encodeURIComponent(d.city)+'">Experiences</a><a class="btn btn-secondary" href="/stays?destination='+encodeURIComponent(d.city)+'">Stays</a><a class="btn btn-secondary" href="/weather?destination='+encodeURIComponent(d.city)+'">Weather</a></div></div></div><aside class="panel summary"><span class="eyebrow">Your itinerary</span><h2>Ready for '+esc(d.name)+'?</h2><p>Choose your preferred pace and travel dates, then fetch source-backed options.</p><a class="btn" href="/plan?destination='+encodeURIComponent(d.city)+'">Customize my trip ↗</a></aside></div></div>';
+ main.innerHTML='<div class="wrap"><div class="page-head" style="padding-bottom:0"><span class="breadcrumb"><a href="/">Home</a> / <a href="/destinations">Destinations</a> / '+esc(d.name)+'</span></div><div class="destination-hero"><img src="'+photo(d)+'" alt="'+esc(d.name+' photograph')+'"><div><span>'+esc(d.country+' · '+d.themes.join(' · '))+'</span><h1>'+esc(d.name)+'</h1><p>'+esc(d.description)+'</p></div>'+photoInfoButton(d)+'</div><div class="detail-grid"><div><div class="panel"><h2>Make it yours</h2><p class="muted">Ideas to shape your trip. Availability, admission and opening hours require live verification.</p><div class="grid-3">'+d.things.map(t=>'<div class="step-card"><h3>'+esc(t)+'</h3></div>').join('')+'</div></div><div class="panel"><h2>Explore before you go</h2><p class="muted">Search current providers for this destination.</p><div class="filter-row"><a class="btn btn-secondary" href="/experiences?destination='+encodeURIComponent(d.city)+'">Experiences</a><a class="btn btn-secondary" href="/stays?destination='+encodeURIComponent(d.city)+'">Stays</a><a class="btn btn-secondary" href="/weather?destination='+encodeURIComponent(d.city)+'">Weather</a></div></div></div><aside class="panel summary"><span class="eyebrow">Your itinerary</span><h2>Ready for '+esc(d.name)+'?</h2><p>Choose your preferred pace and travel dates, then fetch source-backed options.</p><a class="btn" href="/plan?destination='+encodeURIComponent(d.city)+'">Customize my trip ↗</a></aside></div></div>';
 }
 async function api(url,body) {
  const res=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -258,13 +278,8 @@ function tripsPage(){
  main.innerHTML='<div class="wrap">'+pageHead('My trips','Your saved plans are stored locally in this browser, not in a shared account.')+'<div id="saved-list"></div><section id="results" class="result-area"></section></div>';
  const list=main.querySelector('#saved-list');function render(){const trips=savedTrips();list.innerHTML=trips.length?trips.map((r,i)=>'<div class="saved-row"><div><h3>'+esc(r.brief?.destination)+'</h3><p>'+esc(r.brief?.origin)+' · '+esc(r.brief?.departure)+' – '+esc(r.brief?.return_date)+'</p></div><div class="saved-actions"><button class="btn btn-secondary btn-sm" data-open="'+i+'">Open</button><button class="btn btn-secondary btn-sm" data-delete="'+i+'">Remove</button></div></div>').join(''):'<div class="empty"><h2>No saved trips yet</h2><p>Build a plan, then save it to this browser.</p><a class="btn" href="/plan">Create my first trip ↗</a></div>';list.querySelectorAll('[data-open]').forEach(btn=>btn.addEventListener('click',()=>{const result=main.querySelector('#results');showPlan(result,trips[Number(btn.dataset.open)]);result.scrollIntoView({behavior:'smooth'})}));list.querySelectorAll('[data-delete]').forEach(btn=>btn.addEventListener('click',()=>{if(persistTrips(trips.filter((_,i)=>i!==Number(btn.dataset.delete)))){main.querySelector('#results').innerHTML='';render()}}))}render();
 }
-function photoCreditsPage(){
- const photos=[...destinations,...heroExtras];
- main.innerHTML='<div class="wrap photo-credits-page">'+pageHead('Photo credits','Photographs from Wikimedia Commons, resized and cropped for display.')+'<section class="panel" aria-label="Attributions"><ul class="photo-list">'+photos.map(d=>'<li id="photo-'+esc(d.id)+'"><strong>'+esc(d.label||d.name)+'</strong><span>'+photoCredit(d)+'</span></li>').join('')+'</ul></section></div>';
- const anchor=document.getElementById(location.hash.slice(1));
- if(anchor){anchor.classList.add('is-targeted');requestAnimationFrame(()=>anchor.scrollIntoView({block:'start',behavior:'instant'}));}
-}
+
 document.querySelectorAll('nav>a').forEach(a=>{if(a.getAttribute('href')===path)a.classList.add('active')});
-if(path==='/')home();else if(path==='/destinations')destinationList();else if(path.startsWith('/destinations/')){const d=destinations.find(x=>x.id===path.split('/')[2]);if(d)destinationDetail(d);else main.innerHTML='<div class="wrap empty">Destination not found.</div>'}else if(path==='/plan')planPage();else if(path==='/trips')tripsPage();else if(path==='/photo-credits')photoCreditsPage();else if(tools.some(t=>path==='/'+t[0]))searchPage(path.slice(1));else main.innerHTML='<div class="wrap empty">Page not found.</div>';
+if(path==='/')home();else if(path==='/destinations')destinationList();else if(path.startsWith('/destinations/')){const d=destinations.find(x=>x.id===path.split('/')[2]);if(d)destinationDetail(d);else main.innerHTML='<div class="wrap empty">Destination not found.</div>'}else if(path==='/plan')planPage();else if(path==='/trips')tripsPage();else if(tools.some(t=>path==='/'+t[0]))searchPage(path.slice(1));else main.innerHTML='<div class="wrap empty">Page not found.</div>';
 
 const heading=main.querySelector("h1");if(heading&&path!=="/")document.title=heading.textContent+" | VoyageGraph";
