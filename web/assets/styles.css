@@ -99,7 +99,8 @@ html { scroll-behavior: smooth; }
 .hero-slides,.hero-slide,.hero-shade { position:absolute; inset:0; z-index:-2; }
 .hero-slide { opacity:0; z-index:0; overflow:hidden; }
 .hero-slide.is-previous { opacity:1; z-index:1; }
-.hero-slide.is-active { opacity:1; z-index:2; animation:hero-dissolve 1.4s cubic-bezier(.45,0,.35,1) both; }
+.hero-slide.is-active { opacity:1; z-index:2; animation:hero-dissolve 1.8s linear both; }
+.cinematic-hero.has-native-fade .hero-slide.is-active { animation:none; }
 .hero-slide.is-initial { animation:none; }
 .hero-slide img { position:absolute; inset:0; width:100%; height:100%; transform:scale(1.015); transition:transform 4s ease-out; object-position:center 52%; }
 .hero-slide.is-active img,.hero-slide.is-previous img { transform:scale(1.045); }
@@ -173,7 +174,13 @@ html { scroll-behavior: smooth; }
 }
 
 
-.hero-destination { transition:opacity .45s ease-in-out; }
+.hero-destination { transition:opacity .55s ease-in-out; }
 .hero-destination.caption-dissolving { opacity:0; }
 .hero-destination:focus-within { opacity:1; }
-@media(prefers-reduced-motion:reduce) { .hero-slide.is-active { animation:none!important; } .hero-destination { transition:none!important; } }
+/* Keep a gentle opacity-only dissolve even in reduced-motion mode; no pan,
+   zoom or translation. Native animation is independent of the CSS override. */
+@media(prefers-reduced-motion:reduce) {
+ .cinematic-hero:not(.has-native-fade) .hero-slide.is-active:not(.is-initial) { animation:hero-dissolve 1.8s linear both!important; }
+ .cinematic-hero:not(.has-native-fade) .hero-slide.is-active:not(.is-initial) { animation-duration:1.8s!important; }
+ .hero-destination { transition:opacity .55s ease-in-out!important; }
+}

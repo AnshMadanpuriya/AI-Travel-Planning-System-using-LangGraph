@@ -9,7 +9,10 @@ export function initHero(hero, slides) {
   const category = hero.querySelector('[data-hero-category]');
   const credit = hero.querySelector('[data-hero-credit]');
   const duration = 2000;
-  let current = 0, captionTimer;
+  const fadeDuration = 1800;
+  const nativeFade = typeof photos[0]?.animate === 'function';
+  let current = 0, captionTimer, fade;
+  if (nativeFade) hero.classList.add('has-native-fade');
 
   hero.dataset.slideshow = 'running';
   hero.dataset.slideCount = String(slides.length);
@@ -32,6 +35,9 @@ export function initHero(hero, slides) {
       if (image.complete && image.naturalWidth > 0) { next = candidate; break; }
     }
     if (next === current) return;
+    // Cancel the completed animation before reassigning stacking layers.
+    // The outgoing layer remains fully opaque underneath the incoming one.
+    fade?.cancel();
     const previous = current;
     current = next;
     photos.forEach((photo, i) => {
@@ -39,15 +45,20 @@ export function initHero(hero, slides) {
       photo.classList.toggle('is-active', i === current);
       photo.classList.toggle('is-previous', i === previous);
     });
-    hero.dataset.slideIndex = String(current);
-    // The OS motion setting changes the transition, not the photo rotation.
-    clearTimeout(captionTimer);
-    if (motionPreference().matches) {
-      updateCaption();
-    } else {
-      destination.classList.add('caption-dissolving');
-      captionTimer = setTimeout(updateCaption, 700);
+    // Drive opacity directly with the Web Animations API, rather than a CSS
+    // class animation that can be shortened by a global reduced-motion rule.
+    // The opacity-only dissolve is gentle even with reduced motion enabled;
+    // CSS still disables the spatial zoom in that mode.
+    if (nativeFade) {
+      fade = photos[current].animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: fadeDuration, easing: 'linear', fill: 'both' },
+      );
     }
+    hero.dataset.slideIndex = String(current);
+    clearTimeout(captionTimer);
+    destination.classList.add('caption-dissolving');
+    captionTimer = setTimeout(updateCaption, fadeDuration / 2);
   }
 
   // An independent clock: no hover, keyboard focus, scroll/visibility or OS
@@ -57,6 +68,7 @@ export function initHero(hero, slides) {
     if (!e.persisted) {
       clearInterval(timer);
       clearTimeout(captionTimer);
+      fade?.cancel();
     }
   }, { once: true });
 }
