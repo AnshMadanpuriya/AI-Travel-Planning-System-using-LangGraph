@@ -8,7 +8,7 @@ export function initHero(hero, slides) {
   const location = hero.querySelector('[data-hero-location]');
   const category = hero.querySelector('[data-hero-category]');
   const credit = hero.querySelector('[data-hero-credit]');
-  const duration = 2000;
+  const duration = 3000;
   const fadeDuration = 1800;
   const nativeFade = typeof photos[0]?.animate === 'function';
   let current = 0, captionTimer, fade;

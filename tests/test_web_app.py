@@ -59,7 +59,7 @@ def test_home_motion_module_and_featured_photos():
     assert "new URL('./home-motion.js', import.meta.url)" in app_js
     assert "await import(motionUrl.href)" in app_js
     assert "window.setInterval(advance, duration)" in response.text
-    assert "const duration = 2000" in response.text
+    assert "const duration = 3000" in response.text
     assert "const fadeDuration = 1800" in response.text
     assert "[{ opacity: 0 }, { opacity: 1 }]" in response.text
     assert "easing: 'linear'" in response.text
