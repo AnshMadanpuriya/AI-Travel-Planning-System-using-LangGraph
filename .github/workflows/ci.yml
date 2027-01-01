@@ -2,7 +2,7 @@ name: Python checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, upgrade/travel-studio-mcp-v2]
   pull_request:
 
 permissions:
@@ -34,10 +34,29 @@ jobs:
           node --check web/assets/app.js
           node --check web/assets/budget.js
           node --check web/assets/map-planner.js
-          node --test tests/test_budget_ui.mjs
+          node --check web/assets/studio.js
+          node --check web/assets/trip-editor.js
+          node --check web/assets/trip-pdf.js
+          node --check web/service-worker.js
+          node --test tests/test_budget_ui.mjs tests/test_trip_editor.mjs
       - name: Unit tests
         run: uv run --locked pytest -q
       - name: Format check
         run: uv run --locked ruff format --check .
       - name: Lint
         run: uv run --locked ruff check .
+
+      - name: Install browser for smoke tests
+        if: matrix.python-version == '3.11'
+        run: uv run --locked --with playwright python -m playwright install --with-deps chromium
+      - name: Browser smoke tests (fixture providers)
+        if: matrix.python-version == '3.11'
+        run: |
+          uv run --locked python -m tools.browser_fixture_server > /tmp/voyage-smoke-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8765/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          uv run --locked --with playwright python -m tools.browser_smoke

@@ -38,7 +38,7 @@ LLM key. To enable live provider results, fill in `.env` with your own credentia
 | SERPAPI_API_KEY | Google Flights, Google Hotels and local places |
 | TAVILY_API_KEY | Source-backed destination guidance |
 | OSRM_BASE_URL | Authorized/self-hosted OSRM endpoint for driving estimates |
-| Open-Meteo | No key; requires network access |
+| Open-Meteo | Key-free noncommercial demo access; licensed endpoint/key for commercial deployments |
 
 ### Itinerary and missing-provider behavior
 
@@ -106,7 +106,7 @@ under `web/assets/vendor/leaflet/LICENSE`.
 
 ## Smart budget management
 
-Open **Smart budget** after generating a trip. The budget reconciliation node runs
+Open **Expenses & budget** after generating a trip. The budget reconciliation node runs
 after the MCP flight and hotel searches, so available prices feed the forecast.
 Returned search prices are distinct from assumptions: an unclear group airfare
 uses a conservative per-traveler calculation, and a nightly rate without a
@@ -234,3 +234,91 @@ See [implementation roadmap](docs/WORKSPACE_UPGRADE.md) and
 [photo licenses and attribution](docs/PHOTO_CREDITS.md).
 
 Code: MIT. Photographs: their individual Creative Commons licenses.
+
+
+## Trip Studio: editing, accounts and sharing
+
+Generate a plan and open **Itinerary**. Select a day, drag activities to change their order
+or drop them on another day. On touchscreens, use the up/down buttons and the day selector
+in the Edit dialog. Add, edit, replace or remove activities, then undo the last change if
+needed. The map uses confirmed coordinates from the trip's place results, and manual
+changes invalidate the previously optimized route; calculate a new route after editing.
+The desktop split view keeps the map beside the timeline; on mobile use Show map.
+
+**My trips** stores local plans and allows side-by-side comparisons of up to three. Create
+a separate username/password account there, then open a saved trip and click **Sync account**.
+Changes are cached on the device as you edit, and synced only when explicitly requested.
+Refresh synced trips on another device after signing in. Concurrent writes use revision
+checks; when a conflict occurs, make a local copy or load the newest revision, then resolve
+the differences. This is asynchronous collaboration, not simultaneous live co-editing.
+
+After syncing as owner, use **Share** to create a seven-day view-only link or a single-use
+editor invitation. Public previews contain destinations, dates and activity titles, not
+expense records, private notes or detailed hotel data. Editor invitations require sign-in
+and give the recipient access to the complete synced plan (including notes and expenses).
+Only the owner can grant or revoke access. Revoking access cannot delete copies that another
+person has already downloaded or cached while offline.
+
+**Download PDF** generates a paginated itinerary on-device with a bundled jsPDF library
+and Noto Sans font (licenses in `web/assets/vendor/pdf/`). For text outside the bundled
+font's supported scripts, use **More → Print / Save PDF**. A service worker caches the
+versioned empty app shell and PDF assets after an online first visit. Saved plans,
+activity edits and INR spending remain accessible in the same browser while offline.
+Live provider searches, maps' external tile imagery, currency rates, sync and sharing
+need connectivity. Your browser's cache and local storage may be cleared by the browser
+or user; export important trips and sync for backup. Avoid keeping private plans on shared
+devices, especially while signed in. Sign out online to remove account-cached trips.
+Live weather is a current/near-term forecast rather than a booking guarantee.
+
+### Weather reliability
+
+The Weather MCP tool now queries Open-Meteo using a single 16-day forecast-window parameter
+and filters the returned dates locally. It always tries current weather, even if all travel
+dates are beyond the available forecast. The interface labels trip-date, partly available,
+and near-term outlook separately. If the main provider is unavailable and SerpApi is configured,
+a returned Google Weather current-condition result is used only when its temperature unit is
+valid; no future conditions are fabricated. Refresh destination weather in Explore & weather
+or use the standalone Weather tool.
+
+For a licensed or self-hosted Open-Meteo service, configure
+`OPEN_METEO_FORECAST_URL`, `OPEN_METEO_GEOCODING_URL` and
+`OPEN_METEO_API_KEY` as appropriate. The default public endpoint is intended for noncommercial
+use; consult [Open-Meteo's terms](https://open-meteo.com/en/terms) for production use.
+
+### Deployment requirements and QA
+
+The account API uses a SQLite database with hashed passwords, expiring hashed session/share
+tokens, same-origin JSON writes, request throttles and ownership checks. Deploy one service
+instance with a persistent, backed-up volume. Set `VOYAGEGRAPH_DB_PATH` to that volume's
+database file, enable HTTPS, and set `VOYAGEGRAPH_SECURE_COOKIE=1`. Keep the database out of Git.
+Use ingress request-body and rate limits, trusted proxy settings, monitoring and backups;
+validate provider credentials, licensing and connectivity before publishing.
+For multi-instance deployments migrate the account store to a shared database and shared
+rate limiter. Account recovery, email verification, deletion/export workflows and independent
+security/load testing are still required for a public production service.
+
+Run the checks:
+
+```powershell
+uv sync --locked --extra dev
+uv run --locked pytest -q
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+node --test tests/test_budget_ui.mjs tests/test_trip_editor.mjs
+```
+
+The browser smoke suite uses isolated fixture providers and a temporary SQLite database,
+not real bookings or paid provider calls. In two local terminals run:
+
+```powershell
+uv run --locked python -m tools.browser_fixture_server
+```
+
+```powershell
+uv run --locked --with playwright python -m playwright install chromium
+uv run --locked --with playwright python -m tools.browser_smoke
+```
+
+The smoke suite checks desktop, tablet and mobile layouts, editing, budget entries, PDF,
+account sync, view shares, and offline saved plans. In production, use a separate staging
+environment to test live providers and deployment-specific limits.

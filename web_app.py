@@ -12,8 +12,10 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -23,6 +25,7 @@ from travel_planner.config import Settings
 from travel_planner.itinerary import available_places, build_itinerary_cards
 from travel_planner.map_planner import map_plan, matrix_points
 from travel_planner.map_routes import route_modes
+from travel_planner.studio import router as studio_router
 from travel_planner.workspace import (
     Task,
     TripBrief,
@@ -33,7 +36,38 @@ from travel_planner.workspace import (
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
-app = FastAPI(title="VoyageGraph Travel API", version="2.1")
+app = FastAPI(title="VoyageGraph Travel API", version="2.2")
+app.include_router(studio_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def redact_studio_payload(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith("/api/studio"):
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Invalid account or trip request. Check the required fields."},
+        )
+    return await request_validation_exception_handler(request, exc)
+
+
+@app.middleware("http")
+async def secure_studio_responses(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.url.path.startswith("/api/studio"):
+        response.headers["Cache-Control"] = "no-store"
+    if response.headers.get("content-type", "").startswith(
+        "text/html"
+    ) and request.url.path not in {"/docs", "/redoc"}:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' https: data: blob:; font-src 'self'; connect-src 'self'; "
+            "worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+        )
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
 # Version the entrypoint, imported modules and catalogue together so browsers
 # cannot combine a stale UI with a newer slideshow controller after git pull.
 _asset_hash = hashlib.sha256()
@@ -43,6 +77,12 @@ for _asset in (
     "assets/home-motion.js",
     "assets/budget.js",
     "assets/map-planner.js",
+    "assets/studio.js",
+    "assets/trip-editor.js",
+    "assets/trip-pdf.js",
+    "assets/vendor/pdf/jspdf.umd.min.js",
+    "assets/vendor/pdf/VoyageGraphPDFSans.ttf",
+    "service-worker.js",
     "assets/vendor/leaflet/leaflet.js",
     "assets/vendor/leaflet/leaflet.css",
     "assets/styles.css",
@@ -89,6 +129,7 @@ PAGES = {
     "weather",
     "routes",
     "trips",
+    "share",
 }
 
 
@@ -371,7 +412,17 @@ def search_tasks(kind: str, p: SearchRequest) -> list[Task]:
             ),
         ]
     if kind == "weather":
-        return [Task("Weather", "get_weather_forecast", {"city": destination})]
+        arguments = {"city": destination}
+        if (
+            p.departure
+            and p.return_date
+            and p.return_date >= date.today()
+            and p.departure <= p.return_date
+        ):
+            arguments.update(
+                start_date=str(max(p.departure, date.today())), end_date=str(p.return_date)
+            )
+        return [Task("Weather", "get_weather_forecast", arguments)]
     if kind == "routes":
         return [Task("Route", "get_driving_route", {"origin": origin, "destination": destination})]
     raise HTTPException(404, "Unknown search type.")
@@ -396,6 +447,16 @@ async def refine(payload: RefineRequest):
         except Exception as error:
             raise HTTPException(503, "AI refinement unavailable.") from error
     return asdict(result)
+
+
+@app.get("/service-worker.js", include_in_schema=False)
+async def service_worker():
+    source = (WEB / "service-worker.js").read_text(encoding="utf-8")
+    return Response(
+        source.replace("__ASSET_VERSION__", ASSET_VERSION),
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
 
 
 @app.get("/", include_in_schema=False)

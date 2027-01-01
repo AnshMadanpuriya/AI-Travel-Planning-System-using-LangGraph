@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from datetime import UTC, date, datetime
@@ -442,18 +443,72 @@ def search_hotels(
     )
 
 
-@mcp.tool()
-def get_weather_forecast(
-    city: str,
-    start_date: str = "",
-    end_date: str = "",
-) -> dict[str, Any]:
-    """Get current conditions and up to 16 days of weather forecasts from Open-Meteo."""
+def _weather_json(url: str, params: dict[str, Any]) -> dict[str, Any]:
+    # Keep the two network calls within the MCP task timeout. An invalid
+    # forecast query should never consume the entire trip-planning deadline.
+    response = requests.get(url, params=params, timeout=min(REQUEST_TIMEOUT, 7))
+    response.raise_for_status()
+    data = response.json()
+    if not isinstance(data, dict) or data.get("error"):
+        raise ValueError("Weather provider did not return usable data.")
+    return data
 
+
+def _weather_fallback(city: str, requested_range, previous_error: dict) -> dict:
+    """Use the already-configured SerpApi current-weather answer box, if returned."""
+    key = os.getenv("SERPAPI_API_KEY", "").strip()
+    if not key or key.startswith("your_"):
+        return {
+            **previous_error,
+            "resolution": "Check the server connection, or retry from the Weather page. No forecast is invented.",
+        }
     try:
-        if not city.strip():
-            raise ValueError("City cannot be empty.")
-        requested_range: tuple[str, str] | None = None
+        data = _weather_json(
+            SERPAPI_URL,
+            {
+                "engine": "google_light",
+                "q": f"weather in {city}",
+                "hl": "en",
+                "gl": "in",
+                "api_key": key,
+            },
+        )
+        weather = data.get("answer_box") or {}
+        if weather.get("type") != "weather_result" or not weather.get("location"):
+            return previous_error
+        temp = float(weather["temperature"])
+        unit = weather.get("unit")
+        if unit == "F":
+            temp = (temp - 32) * 5 / 9
+        elif unit != "C":
+            return previous_error
+        if not math.isfinite(temp) or not -100 <= temp <= 100:
+            return previous_error
+        return {
+            "source": "Google weather via SerpApi",
+            "checked_at_utc": _utc_now(),
+            "location": {"name": str(weather["location"])[:150], "country": ""},
+            "current": {
+                "temperature_2m": round(temp, 1),
+                "description": str(weather.get("weather") or "")[:120],
+            },
+            "forecast": [],
+            "forecast_scope": "current_only",
+            "requested_range": requested_range,
+            "note": "Current search weather only; no dated forecast was returned. Check the returned location.",
+            "provider_notice": "Primary forecast provider unavailable; alternate current weather is shown.",
+        }
+    except Exception:
+        return previous_error
+
+
+def weather_data(city: str, start_date: str = "", end_date: str = "") -> dict[str, Any]:
+    """Current weather plus the verified next-16-day outlook. Date filtering is local."""
+    city = city.strip()
+    if not city or len(city) > 120:
+        return {"error": "Enter a city name."}
+    requested_range = None
+    try:
         if start_date or end_date:
             if not (start_date and end_date):
                 raise ValueError("Provide both start_date and end_date, or leave both empty.")
@@ -461,64 +516,107 @@ def get_weather_forecast(
             end = _parse_date(end_date, "end_date")
             if end < start:
                 raise ValueError("end_date must be on or after start_date.")
-            if (start - date.today()).days > 15 or (end - date.today()).days > 15:
-                raise ValueError(
-                    "The requested trip dates are outside the available 16-day weather forecast."
-                )
-            requested_range = (start_date, end_date)
-
-        geocoding = _get_json(
-            OPEN_METEO_GEOCODING_URL,
-            params={"name": city, "count": 1, "language": "en", "format": "json"},
+            requested_range = [start.isoformat(), end.isoformat()]
+    except ValueError as error:
+        return _safe_error("Weather dates", error)
+    try:
+        geocoding = _weather_json(
+            os.getenv("OPEN_METEO_GEOCODING_URL") or OPEN_METEO_GEOCODING_URL,
+            {"name": city, "count": 5, "language": "en", "format": "json"},
         )
-        locations = geocoding.get("results", [])
+        locations = geocoding.get("results") or []
         if not locations:
-            raise ValueError(f"No weather location was found for '{city}'.")
+            raise ValueError(f"No weather location was found for '{city}'. Try city, country.")
         location = locations[0]
-
-        params: dict[str, Any] = {
+        params = {
             "latitude": location["latitude"],
             "longitude": location["longitude"],
             "current": "temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
-            "daily": (
-                "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-            ),
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
             "timezone": "auto",
             "forecast_days": 16,
+            "temperature_unit": "celsius",
         }
-        if requested_range:
-            params.update({"start_date": requested_range[0], "end_date": requested_range[1]})
+        api_key = os.getenv("OPEN_METEO_API_KEY", "").strip()
+        if api_key:
+            params["apikey"] = api_key
+        # Open-Meteo forbids mixing forecast_days with start/end date parameters.
+        data = _weather_json(
+            os.getenv("OPEN_METEO_FORECAST_URL") or OPEN_METEO_FORECAST_URL, params
+        )
+        daily = data.get("daily") or {}
 
-        data = _get_json(OPEN_METEO_FORECAST_URL, params=params)
-        daily = data.get("daily", {})
-        forecast = [
+        def value(key, i):
+            values = daily.get(key)
+            return values[i] if isinstance(values, list) and i < len(values) else None
+
+        outlook = [
             {
-                "date": forecast_date,
-                "weather_code": daily.get("weather_code", [None] * len(daily.get("time", [])))[i],
-                "min_c": daily.get("temperature_2m_min", [None] * len(daily.get("time", [])))[i],
-                "max_c": daily.get("temperature_2m_max", [None] * len(daily.get("time", [])))[i],
-                "precipitation_probability_percent": daily.get(
-                    "precipitation_probability_max", [None] * len(daily.get("time", []))
-                )[i],
+                "date": day,
+                "weather_code": value("weather_code", i),
+                "min_c": value("temperature_2m_min", i),
+                "max_c": value("temperature_2m_max", i),
+                "precipitation_probability_percent": value("precipitation_probability_max", i),
             }
-            for i, forecast_date in enumerate(daily.get("time", []))
+            for i, day in enumerate(daily.get("time") or [])
+            if isinstance(day, str)
         ]
+        current = data.get("current") or {}
+        if not isinstance(current, dict):
+            current = {}
+        if current.get("temperature_2m") is None and not outlook:
+            raise ValueError("Weather provider returned no current weather or daily outlook.")
+        forecast, scope = outlook, "near_term"
+        if requested_range:
+            matched = [
+                item for item in outlook if requested_range[0] <= item["date"] <= requested_range[1]
+            ]
+            if matched:
+                forecast = matched
+                scope = (
+                    "trip_dates" if len(matched) == (end - start).days + 1 else "partial_trip_dates"
+                )
+            else:
+                scope = "outside_horizon"
+        notes = {
+            "near_term": "Next available daily forecast. Conditions may change.",
+            "trip_dates": "Forecast for your travel dates. Conditions may change.",
+            "partial_trip_dates": "Only part of the trip is within the forecast horizon; remaining days are not predicted.",
+            "outside_horizon": "Your travel dates are outside the forecast horizon. Current weather and the near-term outlook are shown instead.",
+        }
         return {
             "source": "Open-Meteo",
             "checked_at_utc": _utc_now(),
             "location": {
                 "name": location.get("name"),
                 "country": location.get("country"),
-                "timezone": data.get("timezone"),
+                "timezone": data.get("timezone") or location.get("timezone"),
                 "latitude": location.get("latitude"),
                 "longitude": location.get("longitude"),
             },
-            "current": data.get("current", {}),
+            "current": current,
             "forecast": forecast,
-            "note": "Forecasts outside Open-Meteo's returned horizon are unavailable.",
+            "forecast_scope": scope,
+            "requested_range": requested_range,
+            "note": notes[scope],
         }
     except Exception as error:
-        return _safe_error("Weather service", error)
+        # Never leak URL or key details, and never substitute made-up data.
+        if isinstance(error, requests.HTTPError) and error.response is not None:
+            failure = {"error": f"Weather provider returned HTTP {error.response.status_code}."}
+        elif isinstance(error, requests.RequestException):
+            failure = {"error": "Weather provider could not be reached."}
+        elif isinstance(error, ValueError) and str(error).startswith("No weather location"):
+            failure = {"error": str(error)}
+        else:
+            failure = {"error": "Weather provider returned incomplete data."}
+        return _weather_fallback(city, requested_range, failure)
+
+
+@mcp.tool()
+def get_weather_forecast(city: str, start_date: str = "", end_date: str = "") -> dict[str, Any]:
+    """Get current weather and verified forecasts; future dates outside the horizon show a near-term outlook."""
+    return weather_data(city, start_date, end_date)
 
 
 @mcp.tool()

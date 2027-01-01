@@ -86,6 +86,9 @@ def provider_transport(settings: Settings) -> PythonStdioTransport:
         "OTP_GRAPHQL_URL",
         "OTP_BEARER_TOKEN",
         "REQUEST_TIMEOUT_SECONDS",
+        "OPEN_METEO_API_KEY",
+        "OPEN_METEO_FORECAST_URL",
+        "OPEN_METEO_GEOCODING_URL",
     }
     network_keys = {
         "HTTP_PROXY",

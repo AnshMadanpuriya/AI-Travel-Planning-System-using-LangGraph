@@ -24,12 +24,12 @@ const asPaise = value => {
 export function calculateBudget(snapshot, state={}) {
   const target=safeInt(snapshot.target_paise);
   const rp=state.reserve_percent;
-  const reservePercent=Number.isInteger(rp)&&rp>=0&&rp<=50?rp:snapshot.reserve_percent;
+  const reservePercent=Number.isInteger(rp)&&rp>=0&&rp<=50?rp:Number.isInteger(snapshot.reserve_percent)&&snapshot.reserve_percent>=0&&snapshot.reserve_percent<=50?snapshot.reserve_percent:10;
   const reserve=Math.floor(target*reservePercent/100);
   const allowance = key => safeInt(state.allowances?.[key],safeInt(snapshot.allowances_paise?.[key]));
   const chosen={};
-  const groups=(snapshot.groups||[]).map(group=>{
-    const options=Array.isArray(group.options)?group.options:[];
+  const groups=(Array.isArray(snapshot.groups)?snapshot.groups:[]).filter(g=>g&&Object.hasOwn(groupNames,g.id)).map(group=>{
+    const options=Array.isArray(group.options)?group.options.filter(o=>o&&typeof o.id==='string'&&Number.isSafeInteger(o.amount_paise)&&o.amount_paise>=0):[];
     const selection=state.selected?.[group.id];
     const option=selection==='manual'?null:(options.find(o=>o.id===selection)||options.find(o=>o.id===group.selected_id)||options[0]||null);
     const amount=option?safeInt(option.amount_paise):allowance(group.id);
@@ -41,7 +41,7 @@ export function calculateBudget(snapshot, state={}) {
     hotels:chosen.stays?.amount||0,
     ...Object.fromEntries(Object.keys(allowanceNames).map(key=>[key,allowance(key)])),
   };
-  const expenses=(Array.isArray(state.expenses)?state.expenses:[]).slice(0,500).filter(e=>e&&categoryMap[e.category]&&typeof e.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&safeInt(e.amount_paise)>0&&e.amount_paise<=100_000_000_000);
+  const expenses=(Array.isArray(state.expenses)?state.expenses:[]).slice(0,500).filter(e=>e&&Object.hasOwn(categoryMap,e.category)&&typeof e.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&safeInt(e.amount_paise)>0&&e.amount_paise<=100_000_000_000);
   const actual=Object.fromEntries(categories.map(([key])=>[key,0]));
   for(const e of expenses)actual[e.category]+=e.amount_paise;
   const forecast=Object.fromEntries(categories.map(([key])=>[key,Math.max(plan[key]||0,actual[key])]));
@@ -92,7 +92,7 @@ export function mountBudget(container,record,{api,persist}){
         <label class="field expense-description"><span>Description (optional)</span><input name="description" maxlength="100" placeholder="e.g. Airport transfer"></label>
         <button class="btn" type="submit">Add expense +</button>
       </form><div class="budget-action-status" data-expense-status role="status"></div>
-      <div data-budget-ledger></div>
+      <h4>Daily recorded spending</h4><div data-budget-daily></div><div data-budget-ledger></div>
     </section>
     <section class="budget-card"><div class="budget-section-head"><div><h3>Currency converter</h3><p>Convert using the latest published reference rate or a past date.</p></div></div>
       <form class="budget-fx-form" data-fx-form>
@@ -128,6 +128,8 @@ export function mountBudget(container,record,{api,persist}){
     find('[data-budget-allowances]').innerHTML=Object.entries(allowanceNames).map(([key,label])=>'<label class="field"><span>'+label+' (₹)</span><input type="number" min="0" max="1000000000" step="0.01" value="'+(m.plan[key]/100)+'" data-budget-allowance="'+key+'"></label>').join('');
     const groupByDay=new Map();
     [...m.expenses].sort((a,b)=>b.date.localeCompare(a.date)).forEach(e=>{if(!groupByDay.has(e.date))groupByDay.set(e.date,[]);groupByDay.get(e.date).push(e)});
+    const totals=[...groupByDay].map(([day,entries])=>[day,entries.reduce((n,e)=>n+e.amount_paise,0)]);const peak=Math.max(1,...totals.map(t=>t[1]));
+    find('[data-budget-daily]').innerHTML=totals.length?'<div class="budget-daily-chart">'+totals.map(([day,amount])=>'<div class="budget-daily-row"><span>'+escape(dateLabel(day))+'</span><div class="budget-daily-track" aria-hidden="true"><span style="width:'+Math.round(amount/peak*100)+'%"></span></div><strong>'+escape(money(amount))+'</strong></div>').join('')+'</div>':'<p class="muted">Record a paid expense to start tracking daily spending.</p>';
     find('[data-budget-ledger]').innerHTML=m.expenses.length?[...groupByDay].map(([day,entries])=>'<section class="budget-ledger-day"><div class="budget-ledger-heading"><strong>'+escape(dateLabel(day))+'</strong><strong>'+escape(money(entries.reduce((n,e)=>n+e.amount_paise,0)))+'</strong></div>'+entries.map(e=>'<div class="budget-expense-row"><div><strong>'+escape(e.description||categoryMap[e.category])+'</strong><small>'+escape(categoryMap[e.category])+(e.currency!=='INR'?' · '+escape(e.original_amount+' '+e.currency)+' · Reference rate '+escape(e.rate)+' on '+escape(e.rate_date):'')+'</small>'+(e.currency!=='INR'?'<small>'+escape(e.source)+' · Checked '+escape(e.checked_at_utc)+'</small>':'')+'</div><strong>'+escape(money(e.amount_paise))+'</strong><button type="button" class="budget-remove" data-remove-expense="'+escape(e.id)+'" aria-label="Remove expense">Remove</button></div>').join('')+'</section>').join(''):'<div class="budget-ledger-empty"><strong>No expenses recorded yet</strong><p>Add paid items to see daily spending and your actual remaining budget.</p></div>';
   };
   root.addEventListener('change',e=>{

@@ -9,14 +9,18 @@ const loadBudget = () => import(budgetUrl.href);
 const mapUrl = new URL("./map-planner.js", import.meta.url);
 mapUrl.search = assetVersion;
 const loadMap = () => import(mapUrl.href);
+const moduleUrl = name => {const url=new URL(name,import.meta.url);url.search=assetVersion;return url.href};
+const {createStudio,mountAccount,mountComparison,mountShareDialog,studioRequest}=await import(moduleUrl('./studio.js'));
+const studio=createStudio();
+const loadEditor=()=>import(moduleUrl('./trip-editor.js'));
+const loadPdf=()=>import(moduleUrl('./trip-pdf.js'));
 const main = document.querySelector('#main');
 const menu = document.querySelector('#menu-toggle');
 menu.addEventListener('click', () => {
   const open = document.querySelector('#navigation').classList.toggle('open');
   menu.setAttribute('aria-expanded', String(open));
 });
-const catalogResponse = await fetch('/assets/destinations.json'+assetVersion,{cache:'no-cache'});
-const destinations = await catalogResponse.json();
+const destinations = await fetch('/assets/destinations.json'+assetVersion,{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
 const categories = ['All','Domestic','International','Nature','Culture','Beaches'];
 const inCategory = (d,f) => f==='All'||d.type===f||d.themes.includes(f);
 
@@ -32,6 +36,7 @@ const esc = value => String(value ?? 'Not provided').replace(/[&<>"']/g, s => ({
 const photo = d => '/assets/photos/'+d.id+'.jpg';
 const query = new URLSearchParams(location.search);
 const path = location.pathname.replace(/\/$/, '') || '/';
+if(['/trips','/plan','/share'].includes(path))await studio.initialize();
 const heroExtras = path==='/'
  ? await fetch('/assets/hero-photos.json'+assetVersion,{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[])
  : [];
@@ -200,6 +205,17 @@ function searchPage(kind){
 function source(data){return data.source?'<p class="source">'+esc(data.source)+' · Checked '+esc(data.checked_at_utc||'at search time')+'</p>':''}
 function safeAnchor(url,label){const good=sourceLink(url);return good?'<a href="'+esc(good)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' ↗</a>':''}
 function mapLink(lat,lon){return (typeof lat==='number'&&typeof lon==='number'&&Math.abs(lat)<=90&&Math.abs(lon)<=180)?safeAnchor('https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=14/'+lat+'/'+lon,'View on map'):''}
+function weatherName(code){
+ const labels={0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Rime fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Light showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Snow showers',95:'Thunderstorm',96:'Thunderstorm with hail',99:'Thunderstorm with hail'};
+ return labels[code]||'Conditions not reported';
+}
+function weatherIcon(code){return code===0||code===1?'☀':code>=95?'ϟ':code>=71&&code<=77?'❄':code>=51?'☂':'☁'}
+function renderWeather(d){
+ const c=d.current||{},location=[d.location?.name,d.location?.country].filter(Boolean).join(', ');
+ const scope={trip_dates:'Trip-date forecast',partial_trip_dates:'Available trip dates',outside_horizon:'Near-term outlook · not your travel dates',near_term:'Near-term outlook',current_only:'Current weather only'}[d.forecast_scope]||'Available daily forecast';
+ const temp=n=>typeof n==='number'&&Number.isFinite(n)?Math.round(n)+'°':'—';
+ return '<section class="studio-weather"><div class="weather-current"><div><span>Current weather · '+esc(location||'Returned location')+'</span><div class="weather-temperature">'+esc(temp(c.temperature_2m))+' <small>C</small></div><strong>'+esc(c.description||weatherName(c.weather_code))+'</strong><p>'+esc(typeof c.time==='string'?'Forecast timestamp '+c.time.replace('T',' ')+' local time':'Search-time conditions')+'</p></div><div class="weather-icon" aria-hidden="true">'+weatherIcon(c.weather_code)+'</div></div><div class="weather-current-stats"><div><small>Feels like</small><strong>'+esc(temp(c.apparent_temperature))+'</strong></div><div><small>Wind</small><strong>'+esc(Number.isFinite(c.wind_speed_10m)?c.wind_speed_10m+' km/h':'—')+'</strong></div><div><small>Precipitation</small><strong>'+esc(Number.isFinite(c.precipitation)?c.precipitation+' mm':'—')+'</strong></div></div>'+ (d.provider_notice?'<p class="weather-scope">'+esc(d.provider_notice)+'</p>':'')+'<h3>'+esc(scope)+'</h3>'+ (Array.isArray(d.forecast)&&d.forecast.length?'<div class="weather-days">'+d.forecast.map(o=>'<article><strong>'+esc(formatDayDate(o.date))+'</strong><span class="weather-day-icon" aria-hidden="true">'+weatherIcon(o.weather_code)+'</span><span>'+esc(weatherName(o.weather_code))+'</span><div><strong>'+esc(temp(o.max_c))+'</strong> <small>'+esc(temp(o.min_c))+'</small></div><small>Rain '+esc(Number.isFinite(o.precipitation_probability_percent)?o.precipitation_probability_percent+'%':'—')+'</small></article>').join('')+'</div>':'<p class="muted">No dated forecast returned. Current conditions are shown when available.</p>')+'</section>';
+}
 function renderAgent(item){
  const d=item.result||{};let html='<h3 class="agent-header">'+esc(item.agent)+'</h3>';
  if(item.status!=='success')return html+providerIssue(item);
@@ -216,8 +232,7 @@ function renderAgent(item){
  case 'search_destination_guides':
   html+=(d.results||[]).map(o=>card('<h3>'+esc(o.title)+'</h3><p>'+esc(o.snippet)+'</p>'+safeAnchor(o.url,'Read source'))).join('')||'<p class="muted">No research results returned.</p>';break;
  case 'get_weather_forecast':
-  html+=card('<h3>'+esc(d.location?.name)+', '+esc(d.location?.country)+'</h3><div class="price">'+esc(d.current?.temperature_2m)+' °C</div><p>Current temperature; forecasts may change.</p>');
-  if(d.forecast?.length)html+='<table class="data-table"><thead><tr><th>Date</th><th>Low °C</th><th>High °C</th><th>Rain probability %</th></tr></thead><tbody>'+d.forecast.map(o=>'<tr><td>'+esc(o.date)+'</td><td>'+esc(o.min_c)+'</td><td>'+esc(o.max_c)+'</td><td>'+esc(o.precipitation_probability_percent)+'</td></tr>').join('')+'</tbody></table>';break;
+  html+=renderWeather(d);break;
  case 'get_driving_route':
   html+=card('<h3>'+esc(d.origin?.name)+' → '+esc(d.destination?.name)+'</h3><div class="metrics"><div class="metric"><small>Distance</small><strong>'+esc(d.distance_km)+' km</strong></div><div class="metric"><small>Estimated drive</small><strong>'+esc(d.duration_minutes)+' min</strong></div></div><p>Origin: '+mapLink(d.origin?.latitude,d.origin?.longitude)+' · Destination: '+mapLink(d.destination?.latitude,d.destination?.longitude)+'</p>');break;
  case 'create_itinerary':
@@ -228,9 +243,8 @@ function renderAgent(item){
  }
  return html+(note?'<p class="source">'+esc(note)+'</p>':'');
 }
-function savedTrips(){try{const data=JSON.parse(localStorage.getItem('voyagegraph.trips.v1')||'[]');return Array.isArray(data)?data:[]}catch{return []}}
-function persistTrips(trips){try{localStorage.setItem('voyagegraph.trips.v1',JSON.stringify(trips));return true}catch{return false}}
-function exportTrip(record){const blob=new Blob([JSON.stringify(record,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='voyagegraph-trip.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function savedTrips(){return studio.visible()}
+function exportTrip(record){const blob=new Blob([JSON.stringify(Object.fromEntries(Object.entries(record).filter(([k])=>k!=='_cloud')),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='voyagegraph-trip.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 
 function resolutionFor(item){
  const d=item.result||{},msg=String(d.error||'').toLowerCase();
@@ -250,12 +264,6 @@ function providerSummary(evidence){
  return '<details class="provider-summary"><summary><span><strong>'+ (issues.length-optional?esc(issues.length-optional)+' checks need attention':'Optional road routing skipped')+'</strong><small>Available results are still shown. View specific reasons and fixes.</small></span><span aria-hidden="true">⌄</span></summary><div class="provider-issues">'+issues.map(providerIssue).join('')+'</div></details>';
 }
 function formatDayDate(date){const d=new Date(date+'T12:00:00');return Number.isNaN(d.getTime())?date:d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});}
-function renderItinerary(record){
- const draft=record.draft;
- if(!draft||!Array.isArray(draft.days))return '<div class="notice">This trip was saved in an older format. Generate a new trip for complete day cards.</div>'+record.evidence.filter(x=>x.agent==='Itinerary').map(renderAgent).join('');
- const days=draft.days;
- return '<section class="journey"><div class="journey-heading"><div><span class="eyebrow">Day by day</span><h2>Your journey, at a glance</h2><p>'+esc(record.brief.pace)+' pace · '+esc(record.brief.interests)+'</p></div><div class="journey-count"><strong>'+days.length+'</strong><span>days planned</span></div></div><div class="journey-meta"><span class="itinerary-tag">'+(draft.ai_days?esc(draft.ai_days)+' days AI-personalized · '+esc(draft.fallback_days||0)+' exploration days suggested':'Suggested itinerary')+'</span><span>Travel days remain flexible. Check availability before visiting.</span></div><nav class="day-jumps" aria-label="Jump to itinerary day">'+days.map(d=>'<button type="button" data-day-jump="'+esc(d.day)+'">Day '+esc(d.day)+'</button>').join('')+'</nav><div class="journey-days">'+days.map(d=>'<article class="journey-day" id="journey-day-'+esc(d.day)+'"><header class="day-header"><div class="day-index"><small>DAY</small><strong>'+String(d.day).padStart(2,'0')+'</strong></div><div><span class="day-date">'+esc(formatDayDate(d.date))+'</span><h3>'+esc(d.title)+'</h3></div><span class="day-type">'+(d.personalized?'AI suggestion':d.day===1||d.day===days.length?'Travel day':'Suggested')+'</span></header><div class="day-activities">'+d.activities.map((a,i)=>'<div class="day-activity"><div class="day-slot"><span aria-hidden="true">'+['☀','◐','☾'][i]+'</span><small>'+esc(a.slot)+'</small></div><div class="activity-content"><h4>'+esc(a.title)+'</h4><p>'+esc(a.detail)+'</p>'+(a.place?'<div class="activity-source"><span class="found-tag">Found in '+esc(a.place.source)+'</span>'+ (a.place.address?'<span>'+esc(a.place.address)+'</span>':'')+mapLink(a.place.coordinates?.latitude,a.place.coordinates?.longitude)+'</div>':'')+'</div></div>').join('')+'</div></article>').join('')+'</div></section>';
-}
 function readableMarkdown(value){
  // Escape first: no HTML from the model is ever interpreted.
  return esc(value).split(/\r?\n/).map(line=>{
@@ -268,25 +276,118 @@ function readableMarkdown(value){
 }
 
 function showPlan(target,record){
- const b=record.brief,evidence=record.evidence||[],success=evidence.filter(x=>x.status==='success').length;
- const groups=[['Itinerary',['Itinerary']],['Flights & stays',['Outbound','Return','Stays']],['Explore & weather',['Places','Discovery','Weather']],['Smart budget',['Budget','Route']],['Map & routes',[]],['MCP evidence',[]]];
+ target.__studioCleanup?.();
+ const b=record.brief,evidence=Array.isArray(record.evidence)?record.evidence:[],success=evidence.filter(x=>x.status==='success').length;
+ const groups=[['Itinerary',['Itinerary']],['Flights & stays',['Outbound','Return','Stays']],['Explore & weather',['Places','Discovery','Weather']],['Expenses & budget',['Budget','Route']],['Map & routes',[]],['MCP evidence',[]]];
  const days=Math.round((Date.parse(b.return_date)-Date.parse(b.departure))/86400000)+1;
- target.innerHTML='<div class="result-head"><div><span class="eyebrow">Your travel plan</span><h2>'+esc(b.origin)+' → '+esc(b.destination)+'</h2><p class="muted">'+esc(b.departure)+' to '+esc(b.return_date)+'</p></div><div class="saved-actions"><button class="btn btn-secondary btn-sm" id="save-trip">Save trip</button><button class="btn btn-secondary btn-sm" id="export-trip">Export JSON</button></div></div><div id="save-status" role="status"></div><div class="metrics"><div class="metric"><small>Trip length</small><strong>'+esc(days)+' days</strong></div><div class="metric"><small>Target budget</small><strong>'+esc(textMoney(b.budget_inr))+'</strong></div><div class="metric"><small>Completed MCP checks</small><strong>'+success+' / '+evidence.length+'</strong></div></div>'+providerSummary(evidence)+(record.draft_error?'<div class="notice">'+esc(record.draft_error)+'</div>':'')+'<div class="result-tabs" role="group" aria-label="Trip result sections">'+groups.map(([name],i)=>'<button type="button" data-tab="'+i+'" class="'+(!i?'active':'')+'" aria-pressed="'+(!i)+'">'+name+'</button>').join('')+'</div><div id="tab-content"></div><div class="panel" style="margin-top:24px"><h2>Refine the plan</h2><p class="muted">Ask for a specific change to your itinerary.</p><div id="refinements"></div><form id="refine-form" class="form-grid"><label class="field full"><span>What would you change?</span><input required name="question" maxlength="600" placeholder="e.g. Make the second day more relaxed"></label><button type="submit" class="btn full">Ask the AI planner</button></form><div id="refine-status" aria-live="polite"></div></div>';
- const content=target.querySelector('#tab-content');
- let mapCleanup;
- const updateTab=i=>{mapCleanup?.();mapCleanup=null;target.querySelectorAll('[data-tab]').forEach(b=>{const on=Number(b.dataset.tab)===i;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))});if(i===4){content.innerHTML='<div data-map-workspace></div>';const holder=content.querySelector('[data-map-workspace]');loading(holder,'Opening your map…');loadMap().then(async({mountMap})=>{if(holder.isConnected){const cleanup=await mountMap(holder,record,{api,persist:r=>{const saved=savedTrips();if(saved.some(x=>x.id===r.id))persistTrips([r,...saved.filter(x=>x.id!==r.id)].slice(0,30))}});if(holder.isConnected)mapCleanup=cleanup;else cleanup?.()}}).catch(()=>{if(holder.isConnected)error(holder,'Could not open your map. Please retry.')});return}if(i===5){content.innerHTML=evidence.map(x=>'<details class="trace-box"><summary>'+esc(x.agent)+' · '+esc(x.status)+' · '+esc(x.elapsed_seconds)+'s</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join('');return}if(i===3){content.innerHTML='<div data-smart-budget></div>'+evidence.filter(x=>x.agent==='Route').map(renderAgent).join('');const holder=content.querySelector('[data-smart-budget]');loading(holder,'Opening your budget…');loadBudget().then(({mountBudget})=>{if(holder.isConnected)mountBudget(holder,record,{api,persist:r=>persistTrips([r,...savedTrips().filter(x=>x.id!==r.id)].slice(0,30))})}).catch(()=>{if(holder.isConnected)error(holder,'Could not open your budget. Please retry.')});return}if(i===0){content.innerHTML=(record.map_plan?'<div class="map-invitation"><div><strong>Explore this trip on a map</strong><span>Day-by-day stops, directions and travel time.</span></div><button type="button" class="btn btn-secondary btn-sm" data-open-map>Open map ↗</button></div>':'')+renderItinerary(record);content.querySelector('[data-open-map]')?.addEventListener('click',()=>updateTab(4));content.querySelectorAll('[data-day-jump]').forEach(btn=>btn.addEventListener('click',()=>document.getElementById('journey-day-'+btn.dataset.dayJump)?.scrollIntoView({behavior:'smooth',block:'start'})));return}content.innerHTML=evidence.filter(x=>groups[i][1].includes(x.agent)).map(renderAgent).join('')};
- target.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>updateTab(Number(btn.dataset.tab))));updateTab(0);
- target.querySelector('#save-trip').addEventListener('click',()=>{const trips=savedTrips().filter(x=>x.id!==record.id);const ok=persistTrips([record,...trips].slice(0,30));target.querySelector('#save-status').innerHTML='<div class="notice '+(ok?'success':'error')+'">'+(ok?'Saved on this browser. You can remove it in My trips.':'Unable to save locally. Export JSON instead.')+'</div>'});
- target.querySelector('#export-trip').addEventListener('click',()=>exportTrip(record));
- const refinements=target.querySelector('#refinements');function renderRefinements(){refinements.innerHTML=(record.refinements||[]).map(x=>'<div class="result-card"><h3>'+esc(x.question)+'</h3><div class="draft-text">'+readableMarkdown(x.answer)+'</div></div>').join('')}renderRefinements();
- const refineForm=target.querySelector('#refine-form');refineForm.addEventListener('submit',async e=>{e.preventDefault();const status=target.querySelector('#refine-status'),btn=refineForm.querySelector('button');btn.disabled=true;loading(status,'Refining your plan…');const question=new FormData(refineForm).get('question');try{const brief=JSON.stringify(b);const data=await api('/api/refine',{brief,question});record.refinements=[...(record.refinements||[]),{question,answer:data.answer,evidence:data.tool_trace,partial:data.partial}];renderRefinements();status.innerHTML='';refineForm.reset()}catch(err){error(status,err.message)}finally{btn.disabled=false}});
+ const dest=destinations.find(d=>d.name.toLowerCase()===String(b.destination).toLowerCase()||d.id===String(b.destination).toLowerCase());
+ target.innerHTML='<div class="studio-trip-header" '+(dest?'style="--trip-photo:url(\'/assets/photos/'+esc(dest.id)+'.jpg\')"':'')+'><div class="studio-trip-header-inner"><div><span class="eyebrow">Your itinerary</span><h2>'+esc(b.destination)+'</h2><p>'+esc(b.origin)+' → '+esc(b.destination)+' · '+esc(b.departure)+' – '+esc(b.return_date)+'</p><span class="studio-cloud-badge" data-cloud-status></span></div><div class="studio-trip-actions"><button class="btn btn-secondary btn-sm" id="save-trip">Save trip</button><button class="btn btn-secondary btn-sm" id="sync-trip">Sync account</button><button class="btn btn-secondary btn-sm" id="share-trip">Share</button><button class="btn btn-sm studio-pdf" id="download-pdf">Download PDF ↓</button><details class="studio-more"><summary>More</summary><div><button type="button" id="print-trip">Print / Save PDF</button><button type="button" id="export-trip">Export JSON</button><button type="button" id="duplicate-trip">Save as a copy</button><button type="button" id="latest-trip" '+(!record._cloud?'disabled':'')+'>Load latest synced version</button></div></details></div></div></div><div id="save-status" class="studio-save-status" role="status"></div><div class="metrics studio-trip-metrics"><div class="metric"><small>Trip length</small><strong>'+esc(days)+' days</strong></div><div class="metric"><small>Target budget</small><strong>'+esc(textMoney(b.budget_inr))+'</strong></div><div class="metric"><small>Travelers</small><strong>'+esc(b.travelers)+'</strong></div><div class="metric"><small>Completed checks</small><strong data-completed-checks>'+success+' / '+evidence.length+'</strong></div></div><div data-provider-summary>'+providerSummary(evidence)+'</div>'+(record.draft_error?'<div class="notice">'+esc(record.draft_error)+'</div>':'')+'<div class="result-tabs studio-result-tabs" role="group" aria-label="Trip result sections">'+groups.map(([name],i)=>'<button type="button" data-tab="'+i+'" class="'+(!i?'active':'')+'" aria-pressed="'+(!i)+'">'+name+'</button>').join('')+'</div><div id="tab-content"></div><details class="panel studio-refine" style="margin-top:24px"><summary>Refine with AI</summary><p class="muted">Ask for a specific change to your itinerary. Suggestions do not replace activities automatically.</p><div id="refinements"></div><form id="refine-form" class="form-grid"><label class="field full"><span>What would you change?</span><input required name="question" maxlength="600" placeholder="e.g. Make the second day more relaxed"></label><button type="submit" class="btn full">Ask the AI planner</button></form><div id="refine-status" aria-live="polite"></div></details>';
+ const content=target.querySelector('#tab-content'),q=s=>target.querySelector(s);
+ const status=(message,bad=false)=>{const node=q('#save-status');if(node){node.textContent=message;node.classList.toggle('studio-danger',bad)}};
+ function cloudLabel(){
+   const c=record._cloud;
+   q('[data-cloud-status]').textContent=c?(c.remote_version&&c.remote_version!==c.version?'Newer cloud version available':c.dirty?'Local changes · sync pending':'Synced · '+(c.role==='editor'?'Collaborator':'Owner')+' · v'+c.version):(navigator.onLine?'Local trip':'Offline · local trip');
+   q('#latest-trip').disabled=!c;
+   q('#share-trip').disabled=c?.role==='editor';
+ }
+ const persist=(r,options={})=>{const ok=studio.put(r,{dirty:!options.preferencesOnly});cloudLabel();return ok};
+ let cleanup,tabSequence=0;
+ target.__studioCleanup=()=>{tabSequence++;cleanup?.();cleanup=null};
+ const updateTab=i=>{
+   cleanup?.();cleanup=null;const serial=++tabSequence;
+   target.querySelectorAll('[data-tab]').forEach(btn=>{const active=Number(btn.dataset.tab)===i;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active))});
+   const attach=async(mount,loader,options)=>{
+     content.innerHTML='<div data-trip-module></div>';const holder=content.firstElementChild;
+     loading(holder,'Opening workspace…');
+     try{const module=await loader();if(serial!==tabSequence||!holder.isConnected)return;const dispose=await module[mount](holder,record,options);if(serial===tabSequence&&holder.isConnected)cleanup=typeof dispose==='function'?dispose:null;else if(typeof dispose==='function')dispose()}catch(e){if(holder.isConnected)error(holder,e.message||'Could not open this workspace.')}
+   };
+   if(i===0){attach('mountEditor',loadEditor,{api,persist,loadMap});return}
+   if(i===4){attach('mountMap',loadMap,{api,persist:r=>persist(r,{preferencesOnly:true})});return}
+   if(i===3){attach('mountBudget',loadBudget,{api,persist});const routes=evidence.filter(x=>x.agent==='Route');if(routes.length){const extra=document.createElement('section');extra.innerHTML=routes.map(renderAgent).join('');content.append(extra)}return}
+   if(i===5){content.innerHTML=evidence.length?evidence.map(x=>'<details class="trace-box"><summary>'+esc(x.agent)+' · '+esc(x.status)+' · '+esc(x.elapsed_seconds)+'s</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'<div class="notice">No provider checks in this saved copy.</div>';return}
+   const selected=evidence.filter(x=>groups[i][1].includes(x.agent));content.innerHTML=selected.length?selected.map(renderAgent).join(''):'<div class="notice">No results saved for this section.</div>';
+   if(i===2){const weather=selected.find(x=>x.agent==='Weather');
+     const refresh=document.createElement('button');refresh.className='btn btn-secondary btn-sm';refresh.textContent='Refresh destination weather';content.prepend(refresh);
+     refresh.addEventListener('click',async()=>{
+       refresh.disabled=true;refresh.textContent='Checking weather…';
+       try{const r=await api('/api/search/weather',{destination:b.destination,departure:b.departure,return_date:b.return_date});const newWeather=r.evidence?.find(x=>x.agent==='Weather')||r.evidence?.[0];if(!newWeather)throw new Error('No weather response returned.');const index=evidence.findIndex(x=>x.agent==='Weather');if(index<0)evidence.push(newWeather);else evidence[index]=newWeather;record.evidence=evidence;q('[data-provider-summary]').innerHTML=providerSummary(evidence);q('[data-completed-checks]').textContent=evidence.filter(x=>x.status==='success').length+' / '+evidence.length;persist(record);if(serial===tabSequence)updateTab(2)}
+       catch(e){refresh.textContent='Retry destination weather';status(e.message,true)}finally{refresh.disabled=false}
+     });
+   }
+ };
+ target.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>updateTab(Number(btn.dataset.tab))));
+ cloudLabel();updateTab(0);
+ q('#save-trip').addEventListener('click',()=>status(persist(record)?'Saved on this device. Open My trips to view it offline.':'Device storage is full; export a copy.',!studio.visible().some(r=>r.id===record.id)));
+ q('#sync-trip').addEventListener('click',async e=>{
+   const btn=e.currentTarget;btn.disabled=true;status('Synchronizing…');
+   try{const r=await studio.sync(record);cloudLabel();status(r.message)}
+   catch(err){persist(record);status(err.message,true)}
+   finally{btn.disabled=false}
+ });
+ q('#share-trip').addEventListener('click',()=>mountShareDialog(target,record,studio));
+ q('#export-trip').addEventListener('click',()=>exportTrip(record));
+ q('#download-pdf').addEventListener('click',async e=>{
+   const btn=e.currentTarget;btn.disabled=true;status('Preparing itinerary PDF…');
+   try{const [{downloadTripPdf},{calculateBudget}]=await Promise.all([loadPdf(),loadBudget()]);await downloadTripPdf(record,record.budget?.version?calculateBudget(record.budget,record.budget_state):null);status('PDF downloaded.')}
+   catch(err){status(err.message+' You can also use More → Print / Save PDF.',true)}finally{btn.disabled=false}
+ });
+ q('#print-trip').addEventListener('click',async()=>{try{(await loadPdf()).printTrip(record)}catch(e){status(e.message,true)}});
+ q('#duplicate-trip').addEventListener('click',()=>{const result=studio.duplicate(record);status(result.ok?'A separate local copy is in My trips.':'Could not save the copy.',!result.ok)});
+ q('#latest-trip').addEventListener('click',async()=>{if(!confirm('Replace the open local copy with the latest synced version? Save a copy first if you want to keep local edits.'))return;try{const latest=await studio.latest(record);showPlan(target,latest);status('Latest synced version loaded.')}catch(err){status(err.message,true)}});
+ const refinements=q('#refinements');
+ function renderRefinements(){refinements.innerHTML=(Array.isArray(record.refinements)?record.refinements:[]).map(x=>'<div class="result-card"><h3>'+esc(x.question)+'</h3><div class="draft-text">'+readableMarkdown(x.answer)+'</div></div>').join('')}
+ renderRefinements();
+ const refineForm=q('#refine-form');refineForm.addEventListener('submit',async e=>{e.preventDefault();const feedback=q('#refine-status'),btn=refineForm.querySelector('button');btn.disabled=true;loading(feedback,'Refining your plan…');const question=new FormData(refineForm).get('question');try{const data=await api('/api/refine',{brief:JSON.stringify(b),question});record.refinements=[...(record.refinements||[]),{question,answer:data.answer,evidence:data.tool_trace,partial:data.partial}];persist(record);renderRefinements();feedback.innerHTML='';refineForm.reset()}catch(err){error(feedback,err.message)}finally{btn.disabled=false}});
 }
+
 function tripsPage(){
- main.innerHTML='<div class="wrap">'+pageHead('My trips','Your saved plans are stored locally in this browser, not in a shared account.')+'<div id="saved-list"></div><section id="results" class="result-area"></section></div>';
- const list=main.querySelector('#saved-list');function render(){const trips=savedTrips();list.innerHTML=trips.length?trips.map((r,i)=>'<div class="saved-row"><div><h3>'+esc(r.brief?.destination)+'</h3><p>'+esc(r.brief?.origin)+' · '+esc(r.brief?.departure)+' – '+esc(r.brief?.return_date)+'</p></div><div class="saved-actions"><button class="btn btn-secondary btn-sm" data-open="'+i+'">Open</button><button class="btn btn-secondary btn-sm" data-delete="'+i+'">Remove</button></div></div>').join(''):'<div class="empty"><h2>No saved trips yet</h2><p>Build a plan, then save it to this browser.</p><a class="btn" href="/plan">Create my first trip ↗</a></div>';list.querySelectorAll('[data-open]').forEach(btn=>btn.addEventListener('click',()=>{const result=main.querySelector('#results');showPlan(result,trips[Number(btn.dataset.open)]);result.scrollIntoView({behavior:'smooth'})}));list.querySelectorAll('[data-delete]').forEach(btn=>btn.addEventListener('click',()=>{if(persistTrips(trips.filter((_,i)=>i!==Number(btn.dataset.delete)))){main.querySelector('#results').innerHTML='';render()}}))}render();
+ main.innerHTML='<div class="wrap studio-trips-page">'+pageHead('My trips','Your personal travel workspace — plan, compare and continue on the go.')+'<section class="studio-account-panel" id="studio-account"></section><div class="studio-list-head"><div><h2>Saved trips</h2><p id="trip-list-summary"></p></div><div class="studio-list-actions"><button type="button" class="btn btn-secondary" id="compare-trips" disabled>Compare selected</button><a class="btn" href="/plan">+ New trip</a></div></div><div id="saved-list"></div><div id="trip-list-status" role="status" class="studio-save-status"></div><div id="compare-workspace"></div><section id="results" class="result-area"></section></div>';
+ const list=main.querySelector('#saved-list'),result=main.querySelector('#results'),comparison=main.querySelector('#compare-workspace'),selection=new Set(),key=r=>r._cloud?.id||r.id;
+ const status=(msg,bad=false)=>{const node=main.querySelector('#trip-list-status');node.textContent=msg;node.classList.toggle('studio-danger',bad)};
+ function clearResult(){result.__studioCleanup?.();result.replaceChildren()}
+ function render(){
+   const trips=savedTrips();
+   [...selection].forEach(k=>{if(!trips.some(r=>key(r)===k))selection.delete(k)});
+   main.querySelector('#trip-list-summary').textContent=trips.length+' '+(trips.length===1?'plan':'plans')+' available on this device'+(studio.offline?' · offline':'')+'. Select up to three to compare.';
+   main.querySelector('#compare-trips').disabled=selection.size<2;
+   list.innerHTML=trips.length?'<div class="studio-trip-grid">'+trips.map((r,i)=>{
+     const d=destinations.find(d=>d.name.toLowerCase()===String(r.brief.destination).toLowerCase()||d.id===String(r.brief.destination).toLowerCase()),c=r._cloud;
+     return '<article class="studio-saved-card"><div class="studio-saved-photo" '+(d?'style="background-image:linear-gradient(0deg,#082a2eb5,#082a2e05),url(\'/assets/photos/'+esc(d.id)+'.jpg\')"':'')+'><span class="studio-card-status">'+esc(c?(c.remote_version&&c.remote_version!==c.version?'Cloud conflict':c.dirty?'Sync pending':c.role==='editor'?'Shared trip':'Synced'):'Local saved')+'</span><label class="studio-select-trip"><input type="checkbox" data-compare="'+i+'" '+(selection.has(key(r))?'checked':'')+'><span>Compare</span></label><h3>'+esc(r.brief.destination)+'</h3></div><div class="studio-saved-body"><p>'+esc(r.brief.departure)+' – '+esc(r.brief.return_date)+'</p><div class="studio-saved-meta"><span><strong>'+esc(r.draft?.days?.length||'—')+'</strong> days</span><span><strong>'+esc(textMoney(r.brief.budget_inr))+'</strong> budget</span><span><strong>'+esc(r.brief.travelers)+'</strong> travelers</span></div><div class="studio-saved-actions"><button class="btn btn-sm" data-open="'+i+'">Open itinerary →</button><button class="btn btn-secondary btn-sm" data-copy="'+i+'">Copy</button><button class="studio-text-button studio-danger" data-delete="'+i+'">'+(c?.role==='editor'?'Leave':'Remove')+'</button></div></div></article>';
+   }).join('')+'</div>':'<div class="empty"><h2>No saved trips yet</h2><p>Generate a plan and save it to this device.</p><a class="btn" href="/plan">Create my first trip ↗</a></div>';
+   list.querySelectorAll('[data-open]').forEach(btn=>btn.addEventListener('click',()=>{showPlan(result,trips[Number(btn.dataset.open)]);result.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}));
+   list.querySelectorAll('[data-copy]').forEach(btn=>btn.addEventListener('click',()=>{const r=studio.duplicate(trips[Number(btn.dataset.copy)]);status(r.ok?'Local copy created.':'Device storage is full.',!r.ok);render()}));
+   list.querySelectorAll('[data-delete]').forEach(btn=>btn.addEventListener('click',async()=>{const r=trips[Number(btn.dataset.delete)];if(!confirm(r._cloud?.role==='owner'?'Delete this synced trip and revoke all collaborators?':r._cloud?'Leave this shared trip?':'Remove this local trip?'))return;btn.disabled=true;try{if(await studio.remove(r)){clearResult();comparison.innerHTML='';status('Trip removed.');render()}else status('Could not remove this cached trip.',true)}catch(err){status(err.message,true)}finally{btn.disabled=false}}));
+   list.querySelectorAll('[data-compare]').forEach(input=>input.addEventListener('change',()=>{const k=key(trips[Number(input.dataset.compare)]);if(input.checked&&selection.size>=3){input.checked=false;status('Compare up to three trips at a time.');return}if(input.checked)selection.add(k);else selection.delete(k);main.querySelector('#compare-trips').disabled=selection.size<2;comparison.innerHTML=''}));
+ }
+ main.querySelector('#compare-trips').addEventListener('click',async()=>{const {calculateBudget}=await loadBudget();mountComparison(comparison,savedTrips().filter(r=>selection.has(key(r))),calculateBudget);comparison.scrollIntoView({behavior:'smooth',block:'start'})});
+ mountAccount(main.querySelector('#studio-account'),studio,{onChange:()=>{clearResult();comparison.innerHTML='';render()}});
+ render();
+ if(studio.account&&!studio.offline)studio.refresh().then(r=>{if(result.childElementCount===0)render();status(r.message)}).catch(e=>status(e.message,true));
+ const openId=query.get('open');
+ if(openId){const r=savedTrips().find(x=>key(x)===openId);if(r)showPlan(result,r)}
+}
+
+async function sharePage(){
+ main.innerHTML='<div class="wrap studio-share-page">'+pageHead('Shared itinerary','Review a trip shared with you.')+'<div id="share-preview" class="panel"><p>Opening share link…</p></div><div id="share-account" class="studio-account-panel" hidden></div><div id="share-action" role="status"></div></div>';
+ const token=location.hash.slice(1),preview=main.querySelector('#share-preview'),accountPanel=main.querySelector('#share-account'),feedback=main.querySelector('#share-action');
+ if(!/^[A-Za-z0-9_-]{40,100}$/.test(token)){error(preview,'Invalid or missing share link.');return}
+ try{
+   const res=await studioRequest('/shares/preview',{method:'POST',body:{token}}),r=res.record,b=r.brief;
+   preview.innerHTML='<div class="studio-share-title"><span class="eyebrow">'+(res.role==='edit'?'Editor invitation':'View-only itinerary')+'</span><h2>'+esc(b.origin)+' → '+esc(b.destination)+'</h2><p>'+esc(b.departure)+' – '+esc(b.return_date)+'</p></div><div class="studio-shared-days">'+r.draft.days.map(d=>'<article><h3>Day '+esc(d.day)+' · '+esc(d.title)+'</h3><small>'+esc(d.date)+'</small>'+d.activities.map(a=>'<div><span>'+esc(a.time||a.slot)+'</span><strong>'+esc(a.title)+'</strong></div>').join('')+'</article>').join('')+'</div>';
+   if(res.role==='edit'){
+     const renderAccept=()=>{feedback.innerHTML=studio.account&&!studio.offline?'<button class="btn" id="accept-invite">Accept editor invitation</button><p class="muted">You will be able to view and edit this owner’s synced trip. Only accept if you recognize the share.</p>':'<p class="muted">Sign in above to accept the invitation.</p>';feedback.querySelector('#accept-invite')?.addEventListener('click',async e=>{const btn=e.currentTarget;btn.disabled=true;try{const trip=await studio.accept(token);location.assign('/trips?open='+encodeURIComponent(trip._cloud.id))}catch(err){error(feedback,err.message)}})};
+     accountPanel.hidden=false;mountAccount(accountPanel,studio,{invitation:true,onChange:renderAccept});renderAccept();
+   }
+ }catch(e){error(preview,e.message)}
 }
 
 document.querySelectorAll('nav>a').forEach(a=>{if(a.getAttribute('href')===path)a.classList.add('active')});
-if(path==='/')home();else if(path==='/destinations')destinationList();else if(path.startsWith('/destinations/')){const d=destinations.find(x=>x.id===path.split('/')[2]);if(d)destinationDetail(d);else main.innerHTML='<div class="wrap empty">Destination not found.</div>'}else if(path==='/plan')planPage();else if(path==='/trips')tripsPage();else if(tools.some(t=>path==='/'+t[0]))searchPage(path.slice(1));else main.innerHTML='<div class="wrap empty">Page not found.</div>';
+if(path==='/')home();else if(path==='/destinations')destinationList();else if(path.startsWith('/destinations/')){const d=destinations.find(x=>x.id===path.split('/')[2]);if(d)destinationDetail(d);else main.innerHTML='<div class="wrap empty">Destination not found.</div>'}else if(path==='/plan')planPage();else if(path==='/trips')tripsPage();else if(path==='/share')sharePage();else if(tools.some(t=>path==='/'+t[0]))searchPage(path.slice(1));else main.innerHTML='<div class="wrap empty">Page not found.</div>';
 
 const heading=main.querySelector("h1");if(heading&&path!=="/")document.title=heading.textContent+" | VoyageGraph";
+const network=document.createElement('div');network.className='studio-network-status';network.setAttribute('role','status');document.body.prepend(network);
+function networkStatus(){network.hidden=navigator.onLine;network.textContent='Offline · open your saved trips to keep planning.'}
+window.addEventListener('online',networkStatus);window.addEventListener('offline',networkStatus);networkStatus();
+if('serviceWorker' in navigator&&window.isSecureContext){
+ navigator.serviceWorker.register('/service-worker.js',{scope:'/',updateViaCache:'none'}).catch(()=>{});
+}
