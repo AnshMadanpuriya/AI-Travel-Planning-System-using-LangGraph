@@ -114,10 +114,8 @@ html { scroll-behavior: smooth; }
 .hero-explore:hover span { transform:translateY(4px); }
 .hero-destination { z-index:1; align-self:end; justify-self:end; margin:0 33px 72px 0; text-align:right; max-width:90%; }
 .hero-destination-category { display:block; font-size:.76rem; letter-spacing:.08em; text-transform:uppercase; color:#e0ede9; font-weight:700; margin-bottom:7px; }
-.hero-destination-link { display:flex; align-items:center; justify-content:flex-end; gap:12px; color:#fff; }
-.hero-destination-link strong { font-size:clamp(1.9rem,3.3vw,3.2rem); line-height:1.04; letter-spacing:-.045em; }
-.hero-destination-link span { display:grid; place-items:center; border:1px solid #ffffff88; border-radius:50%; flex:none; width:40px; height:40px; font-size:1.3rem; transition:background .2s, transform .2s; }
-.hero-destination-link:hover span { background:#ffffff20; transform:translate(2px,-2px); }
+.hero-destination-title { display:flex; align-items:center; justify-content:flex-end; gap:12px; color:#fff; }
+.hero-destination-title strong { font-size:clamp(1.9rem,3.3vw,3.2rem); line-height:1.04; letter-spacing:-.045em; }
 .hero-credit { display:block; font-size:.7rem; color:#d5e5e4; margin-top:8px; text-decoration:underline; text-underline-offset:3px; }
 .home-page .hero-copy { animation:home-entrance .8s cubic-bezier(.2,.65,.3,1) both; }
 @keyframes home-entrance { from { opacity:0; translate:0 18px; } to { opacity:1; translate:0 0; } }
@@ -157,9 +155,8 @@ html { scroll-behavior: smooth; }
  .hero-actions { gap:6px 15px; }
  .hero-actions .btn { font-size:.85rem; min-height:44px; }
  .hero-destination { justify-self:start; text-align:left; margin:0 22px 26px; max-width:calc(100% - 44px); }
- .hero-destination-link { justify-content:flex-start; }
- .hero-destination-link strong { font-size:1.9rem; }
- .hero-destination-link span { width:32px; height:32px; font-size:1rem; }
+ .hero-destination-title { justify-content:flex-start; }
+ .hero-destination-title strong { font-size:1.9rem; }
  .hero-destination-category { font-size:.66rem; }
  .hero-credit { font-size:.68rem; }
  .home-page .home-search { margin:10px 0 0; border-radius:16px; }
@@ -177,5 +174,6 @@ html { scroll-behavior: smooth; }
 
 
 .hero-destination { transition:opacity .34s ease-in-out; }
-.hero-destination.caption-dissolving { opacity:0; pointer-events:none; }
+.hero-destination.caption-dissolving { opacity:0; }
 .hero-destination:focus-within { opacity:1; }
+@media(prefers-reduced-motion:reduce) { .hero-slide.is-active { animation:none!important; } .hero-destination { transition:none!important; } }

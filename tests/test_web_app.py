@@ -34,6 +34,18 @@ def test_web_pages(page):
     assert "/assets/app.js" in response.text
 
 
+def test_frontend_assets_have_build_version_and_revalidation():
+    response = client.get("/")
+    assert response.headers["cache-control"] == "no-store, max-age=0"
+    assert f"/assets/app.js?v={web_app.ASSET_VERSION}" in response.text
+    assert f"/assets/styles.css?v={web_app.ASSET_VERSION}" in response.text
+    assert "__ASSET_VERSION__" not in response.text
+    for name in ("app.js", "home-motion.js", "styles.css", "destinations.json", "hero-photos.json"):
+        asset = client.get(f"/assets/{name}?v={web_app.ASSET_VERSION}")
+        assert asset.status_code == 200
+        assert "no-cache" in asset.headers["cache-control"]
+
+
 def test_home_motion_module_and_featured_photos():
     from pathlib import Path
 
@@ -44,7 +56,9 @@ def test_home_motion_module_and_featured_photos():
     assert "initHomeReveal" in response.text
     assert "prefers-reduced-motion" in response.text
     app_js = client.get("/assets/app.js").text
-    assert "from './home-motion.js'" in app_js
+    assert "new URL('./home-motion.js', import.meta.url)" in app_js
+    assert "await import(motionUrl.href)" in app_js
+    assert "window.setInterval(advance, duration)" in response.text
     assert "const duration = 1500" in response.text
     assert "data-hero-prev" not in app_js
     assert "data-hero-next" not in app_js

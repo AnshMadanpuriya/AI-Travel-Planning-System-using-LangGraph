@@ -1,11 +1,15 @@
-import { initHero, initDestinationSuggestions, initHomeReveal } from './home-motion.js';
+// Use the same content-based build version for the entrypoint and its dependency.
+const assetVersion = new URL(import.meta.url).search;
+const motionUrl = new URL('./home-motion.js', import.meta.url);
+motionUrl.search = assetVersion;
+const { initHero, initDestinationSuggestions, initHomeReveal } = await import(motionUrl.href);
 const main = document.querySelector('#main');
 const menu = document.querySelector('#menu-toggle');
 menu.addEventListener('click', () => {
   const open = document.querySelector('#navigation').classList.toggle('open');
   menu.setAttribute('aria-expanded', String(open));
 });
-const catalogResponse = await fetch('/assets/destinations.json');
+const catalogResponse = await fetch('/assets/destinations.json'+assetVersion,{cache:'no-cache'});
 const destinations = await catalogResponse.json();
 const categories = ['All','Domestic','International','Nature','Culture','Beaches'];
 const inCategory = (d,f) => f==='All'||d.type===f||d.themes.includes(f);
@@ -23,7 +27,7 @@ const photo = d => '/assets/photos/'+d.id+'.jpg';
 const query = new URLSearchParams(location.search);
 const path = location.pathname.replace(/\/$/, '') || '/';
 const heroExtras = path==='/'||path==='/about'
- ? await fetch('/assets/hero-photos.json').then(r=>r.ok?r.json():[]).catch(()=>[])
+ ? await fetch('/assets/hero-photos.json'+assetVersion,{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[])
  : [];
 
 const textMoney = n => typeof n === 'number' && Number.isFinite(n) ? new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n) : (n ?? 'Not provided');
@@ -90,10 +94,10 @@ function home(){
     <p>Find places you’ll love, compare live travel options and build a trip that feels entirely your own.</p>
     <div class="hero-actions"><a class="btn btn-accent" href="/plan">Create my itinerary ↗</a><a class="hero-explore" href="#home-discover">Explore destinations <span aria-hidden="true">↓</span></a></div>
    </div>
-   <div class="hero-destination">
+   <div class="hero-destination" aria-live="off">
     <span class="hero-destination-category" data-hero-category>${esc(first.d.country+' · '+first.d.theme)}</span>
-    <a class="hero-destination-link" data-hero-link href="/destinations/${first.d.id}"><strong data-hero-location>${esc(first.label)}</strong><span aria-hidden="true">↗</span></a>
-    <a class="hero-credit" data-hero-credit href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(first.credit.file)}" target="_blank" rel="noopener noreferrer">${esc(first.credit.credit+' · '+first.credit.license)}</a>
+    <div class="hero-destination-title"><strong data-hero-location>${esc(first.label)}</strong></div>
+    <a class="hero-credit" data-hero-credit href="/about#photo-credits">${esc(first.credit.credit+' · '+first.credit.license)}</a>
    </div>
   </section>
   <form class="quick-search home-search" action="/plan" method="get">
@@ -113,8 +117,8 @@ function home(){
   <div><span class="eyebrow">Travel your way</span><h2>One plan. All the details.</h2><p>Tell us what matters, then let specialized travel agents check available routes, stays, experiences and weather in parallel.</p><div class="steps"><div class="step"><b>1</b><p>Choose your destination, dates and budget.</p></div><div class="step"><b>2</b><p>Compare evidence from independent live searches.</p></div><div class="step"><b>3</b><p>Refine your itinerary and save it for later.</p></div></div><a href="/plan" class="btn">Build a trip ↗</a></div>
  </div></section>
  <section class="section wrap home-tools" data-home-reveal><div class="section-heading"><div><h2>Everything for the journey</h2><p>Search one travel component or create an entire itinerary.</p></div></div><div class="grid-3">${toolCards()}</div></section>`;
- filterCards();
  initHero(main.querySelector('.cinematic-hero'),featured);
+ filterCards();
  initDestinationSuggestions(main.querySelector('.home-search'),destinations);
  initHomeReveal(main);
 }

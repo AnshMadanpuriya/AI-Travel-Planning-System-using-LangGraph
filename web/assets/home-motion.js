@@ -7,72 +7,58 @@ export function initHero(hero, slides) {
   const destination = hero.querySelector('.hero-destination');
   const location = hero.querySelector('[data-hero-location]');
   const category = hero.querySelector('[data-hero-category]');
-  const link = hero.querySelector('[data-hero-link]');
   const credit = hero.querySelector('[data-hero-credit]');
-  const preference = motionPreference();
   const duration = 1500;
-  let current = 0, shownCaption = 0, timer, captionTimer, captionHovered = false, focused = false, inView = true;
+  let current = 0, captionTimer;
+
+  hero.dataset.slideshow = 'running';
+  hero.dataset.slideCount = String(slides.length);
+  hero.dataset.slideIndex = '0';
 
   function updateCaption() {
-    if (captionHovered || focused) { destination.classList.remove('caption-dissolving'); return; }
     const slide = slides[current];
     location.textContent = slide.label;
     category.textContent = slide.d.country + ' · ' + slide.d.theme;
-    link.href = '/destinations/' + slide.d.id;
-    credit.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(slide.credit.file);
     credit.textContent = slide.credit.credit + ' · ' + slide.credit.license;
-    shownCaption = current;
     destination.classList.remove('caption-dissolving');
   }
-  function schedule() {
-    clearTimeout(timer);
-    if (!captionHovered && !focused && shownCaption !== current && !captionTimer) updateCaption();
-    if (!preference.matches && !document.hidden && inView && !captionHovered && !focused) {
-      timer = setTimeout(advance, duration);
-    }
-  }
+
   function advance() {
-    // Avoid a blank frame if an image is still downloading or unavailable.
+    // Preserve the current frame until another decoded image is available.
     let next = current;
     for (let offset = 1; offset < photos.length; offset++) {
       const candidate = (current + offset) % photos.length;
       const image = photos[candidate].querySelector('img');
       if (image.complete && image.naturalWidth > 0) { next = candidate; break; }
     }
-    if (next !== current) {
-      const previous = current;
-      current = next;
-      photos.forEach((photo, i) => {
-        photo.classList.remove('is-initial');
-        photo.classList.toggle('is-active', i === current);
-        photo.classList.toggle('is-previous', i === previous);
-      });
-      // Fade the caption out, swap when the incoming photo is dominant, then fade in.
+    if (next === current) return;
+    const previous = current;
+    current = next;
+    photos.forEach((photo, i) => {
+      photo.classList.remove('is-initial');
+      photo.classList.toggle('is-active', i === current);
+      photo.classList.toggle('is-previous', i === previous);
+    });
+    hero.dataset.slideIndex = String(current);
+    // The OS motion setting changes the transition, not the photo rotation.
+    clearTimeout(captionTimer);
+    if (motionPreference().matches) {
+      updateCaption();
+    } else {
       destination.classList.add('caption-dissolving');
-      clearTimeout(captionTimer);
-      captionTimer = setTimeout(() => { captionTimer = null; updateCaption(); }, 500);
+      captionTimer = setTimeout(updateCaption, 500);
     }
-    schedule();
   }
 
-  // The background never stops when the cursor is over the hero. Only freeze
-  // the linked caption while it is being read or interacted with.
-  destination.addEventListener('mouseenter', () => { captionHovered = true; schedule(); });
-  destination.addEventListener('mouseleave', () => { captionHovered = false; schedule(); });
-  hero.addEventListener('focusin', () => { focused = true; schedule(); });
-  hero.addEventListener('focusout', e => {
-    if (!hero.contains(e.relatedTarget)) { focused = false; schedule(); }
-  });
-  document.addEventListener('visibilitychange', schedule);
-  preference.addEventListener('change', schedule);
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting && entry.intersectionRatio >= 0.15;
-      schedule();
-    }, { threshold: 0.15 });
-    observer.observe(hero);
-  }
-  schedule();
+  // An independent clock: no hover, keyboard focus, scroll/visibility or OS
+  // preference condition can silently disable the homepage photo rotation.
+  const timer = window.setInterval(advance, duration);
+  window.addEventListener('pagehide', e => {
+    if (!e.persisted) {
+      clearInterval(timer);
+      clearTimeout(captionTimer);
+    }
+  }, { once: true });
 }
 
 export function initDestinationSuggestions(form, destinations) {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 from dataclasses import asdict
@@ -11,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -29,7 +30,40 @@ from travel_planner.workspace import (
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 app = FastAPI(title="VoyageGraph Travel API", version="2.1")
-app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+# Version the entrypoint, imported modules and catalogue together so browsers
+# cannot combine a stale UI with a newer slideshow controller after git pull.
+_asset_hash = hashlib.sha256()
+for _asset in (
+    "index.html",
+    "assets/app.js",
+    "assets/home-motion.js",
+    "assets/styles.css",
+    "assets/destinations.json",
+    "assets/hero-photos.json",
+):
+    _asset_hash.update((WEB / _asset).read_bytes())
+ASSET_VERSION = _asset_hash.hexdigest()[:16]
+
+
+class VersionedStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if Path(path).suffix.lower() in {".js", ".css", ".json"}:
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+
+app.mount("/assets", VersionedStaticFiles(directory=WEB / "assets"), name="assets")
+
+
+def render_page():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(
+        html.replace("__ASSET_VERSION__", ASSET_VERSION),
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
 # Local development concurrency guard. Deploy behind authenticated, rate-limited ingress.
 provider_slots = asyncio.Semaphore(3)
 
@@ -210,18 +244,18 @@ async def refine(payload: RefineRequest):
 
 @app.get("/", include_in_schema=False)
 async def home():
-    return FileResponse(WEB / "index.html")
+    return render_page()
 
 
 @app.get("/destinations/{slug}", include_in_schema=False)
 async def destination_page(slug: str):
     if slug not in DESTINATIONS:
         raise HTTPException(404, "Unknown destination.")
-    return FileResponse(WEB / "index.html")
+    return render_page()
 
 
 @app.get("/{page}", include_in_schema=False)
 async def page_view(page: str):
     if page not in PAGES:
         raise HTTPException(404, "Page not found.")
-    return FileResponse(WEB / "index.html")
+    return render_page()

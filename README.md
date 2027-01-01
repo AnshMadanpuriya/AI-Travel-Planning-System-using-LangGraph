@@ -77,7 +77,7 @@ hotel prices are search-time snapshots, not booking guarantees.
 
 The destination catalogue lives in `web/assets/destinations.json`; the browser and route allowlist share it. To add a place, add a unique slug, category metadata and a licensed local JPEG with credit. See [photo credits](docs/PHOTO_CREDITS.md).
 
-The homepage uses native CSS transitions and animations plus a small `home-motion.js` module—no third-party animation CDN. The control-free slideshow automatically transitions every 1.5 seconds, with a one-second dissolve and subtle zoom. It pauses offscreen or when interacting with caption links, and respects reduced-motion preferences. Three additional licensed photographs are described in `web/assets/hero-photos.json`. Search suggestions use the local catalogue while allowing any typed city.
+The homepage uses native CSS transitions and animations plus a small `home-motion.js` module—no third-party animation CDN. The control-free slideshow automatically transitions every 1.5 seconds, with a one-second dissolve and subtle zoom. It continues rotating even when the hero is hovered, focused, or the OS requests reduced motion; reduced-motion disables zoom and fade effects rather than stopping photo changes. The HTML shell is not cached and the app, motion module and data use a shared content-based asset version, refreshed on server restart. Three additional licensed photographs are described in `web/assets/hero-photos.json`. Search suggestions use the local catalogue while allowing any typed city.
 
 ## Architecture
 
