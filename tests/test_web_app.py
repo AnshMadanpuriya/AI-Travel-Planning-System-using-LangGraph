@@ -24,7 +24,7 @@ client = TestClient(web_app.app)
         "/weather",
         "/routes",
         "/trips",
-        "/about",
+        "/photo-credits",
     ],
 )
 def test_web_pages(page):
@@ -32,6 +32,24 @@ def test_web_pages(page):
     assert response.status_code == 200
     assert 'id="main"' in response.text
     assert "/assets/app.js" in response.text
+
+
+def test_public_technical_page_removed_but_photo_credits_remain():
+    response = client.get("/about", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/"
+    html = client.get("/").text
+    assert 'href="/about"' not in html
+    assert 'href="/photo-credits"' in html
+    assert "How it works" not in html
+    app_js = client.get("/assets/app.js").text
+    assert "How VoyageGraph works" not in app_js
+    assert "Provider configuration" not in app_js
+    assert "function photoCreditsPage()" in app_js
+    assert "const photos=[...destinations,...heroExtras]" in app_js
+    for forbidden in ("Groq key required", "Set OSRM_BASE_URL", "LangGraph + MCP"):
+        assert forbidden not in app_js
+    assert client.get("/api/health").status_code == 200
 
 
 def test_frontend_assets_have_build_version_and_revalidation():

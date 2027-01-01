@@ -52,8 +52,9 @@ not verified availability. Prices and live options remain in the provider tabs.
 OSRM is strictly optional. Leave `OSRM_BASE_URL` blank for flight trips; the road
 checkbox and dedicated routing search are disabled until configured. Missing
 provider keys produce a skipped status, while request failures have their own
-reason and troubleshooting guidance. Check the expandable provider status panel
-or /about to diagnose configuration. /api/health checks configuration, not connectivity.
+reason and troubleshooting guidance. For development diagnostics, check the server
+logs and `/api/health` (configuration only, not connectivity). The public site does
+not display the provider configuration dashboard.
 
 Never commit an API key. Forecasts are limited to the provider's returned
 horizon, road durations are modelled rather than live traffic, and flight and
@@ -73,7 +74,7 @@ hotel prices are search-time snapshots, not booking guarantees.
 | /weather | Weather search |
 | /routes | Driving distance / duration |
 | /trips | Browser-local saved trips, remove, reopen and export |
-| /about | Architecture, configuration status and photo credits |
+| /photo-credits | Standalone photograph attribution and license links (discreet footer and photo links) |
 
 The destination catalogue lives in `web/assets/destinations.json`; the browser and route allowlist share it. To add a place, add a unique slug, category metadata and a licensed local JPEG with credit. See [photo credits](docs/PHOTO_CREDITS.md).
 

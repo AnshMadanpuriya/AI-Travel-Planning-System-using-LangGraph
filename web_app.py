@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -81,7 +81,7 @@ PAGES = {
     "weather",
     "routes",
     "trips",
-    "about",
+    "photo-credits",
 }
 
 
@@ -252,6 +252,11 @@ async def destination_page(slug: str):
     if slug not in DESTINATIONS:
         raise HTTPException(404, "Unknown destination.")
     return render_page()
+
+
+@app.get("/about", include_in_schema=False)
+async def legacy_about():
+    return RedirectResponse("/", status_code=307)
 
 
 @app.get("/{page}", include_in_schema=False)

@@ -182,3 +182,15 @@ html { scroll-behavior: smooth; }
   .cinematic-hero:not(.has-native-fade) .hero-slide.is-transitioning { animation:hero-dissolve 2s ease-in-out both!important; animation-duration:2s!important; }
  .hero-destination { transition:opacity .65s ease-in-out!important; }
 }
+
+
+/* Attribution is accessible without cluttering the main travel experience. */
+.footer-attribution { display:inline-block; margin-left:12px; color:inherit; text-decoration:underline; text-underline-offset:3px; }
+.photo-credits-page { max-width:960px; padding-bottom:60px; }
+.photo-credits-page .page-head { padding-bottom:18px; }
+.photo-credits-page .page-head h1 { font-size:clamp(1.8rem,3.4vw,2.6rem); }
+.photo-credits-page .photo-list { list-style:none; padding:0; margin:0; gap:0; }
+.photo-credits-page .photo-list li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:8px 22px; padding:13px 0; border-bottom:1px solid var(--line); font-size:.9rem; scroll-margin-top:100px; overflow-wrap:anywhere; }
+.photo-credits-page .photo-list li:last-child { border-bottom:0; }
+.photo-credits-page .photo-list li:target,.photo-credits-page .photo-list li.is-targeted { background:#eaf1ec; border-radius:8px; padding-inline:10px; }
+@media(max-width:600px) { .photo-credits-page .photo-list li { grid-template-columns:1fr; } }
