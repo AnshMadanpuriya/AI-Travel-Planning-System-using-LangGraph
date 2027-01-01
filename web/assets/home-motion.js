@@ -8,7 +8,7 @@ export function initHero(hero, slides) {
   const location = hero.querySelector('[data-hero-location]');
   const category = hero.querySelector('[data-hero-category]');
   const credit = hero.querySelector('[data-hero-credit]');
-  const duration = 1500;
+  const duration = 2000;
   let current = 0, captionTimer;
 
   hero.dataset.slideshow = 'running';
@@ -46,7 +46,7 @@ export function initHero(hero, slides) {
       updateCaption();
     } else {
       destination.classList.add('caption-dissolving');
-      captionTimer = setTimeout(updateCaption, 500);
+      captionTimer = setTimeout(updateCaption, 700);
     }
   }
 
