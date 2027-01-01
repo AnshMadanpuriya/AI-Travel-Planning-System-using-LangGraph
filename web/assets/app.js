@@ -22,6 +22,10 @@ const esc = value => String(value ?? 'Not provided').replace(/[&<>"']/g, s => ({
 const photo = d => '/assets/photos/'+d.id+'.jpg';
 const query = new URLSearchParams(location.search);
 const path = location.pathname.replace(/\/$/, '') || '/';
+const heroExtras = path==='/'||path==='/about'
+ ? await fetch('/assets/hero-photos.json').then(r=>r.ok?r.json():[]).catch(()=>[])
+ : [];
+
 const textMoney = n => typeof n === 'number' && Number.isFinite(n) ? new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n) : (n ?? 'Not provided');
 const localDate = delta => {const d=new Date();d.setDate(d.getDate()+delta); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const ymd = val => /^\d{4}-\d{2}-\d{2}$/.test(val || '') ? val : '';
@@ -59,21 +63,25 @@ function filterCards() {
 function filters(){return '<div class="filter-row" role="group" aria-label="Destination categories">'+categories.map((f,i)=>'<button class="chip '+(!i?'active':'')+'" data-filter="'+f+'" aria-pressed="'+(!i)+'">'+f+' <span class="chip-count">'+destinations.filter(d=>inCategory(d,f)).length+'</span></button>').join('')+'</div>'}
 function toolCards(){return tools.map(([id,icon,title,description])=>'<a class="tool-card" href="/'+id+'"><span class="tool-icon" aria-hidden="true">'+icon+'</span><h3>'+title+'</h3><p>'+description+'</p><span class="link-arrow">Explore tool ↗</span></a>').join('')}
 function home(){
- const featured = [
-  ['vietnam','Ha Long Bay'],
-  ['switzerland','Swiss Alps'],
-  ['london','London'],
-  ['maldives','Maldives'],
-  ['jaipur','Jaipur'],
-  ['bali','Bali']
- ].map(([id,label])=>({d:destinations.find(d=>d.id===id),label})).filter(s=>s.d);
+ // All 18 destination photos plus new alternate views, in a varied sequence.
+ const sequence = [
+  'vietnam','switzerland','london-night','maldives','jaipur','bali',
+  'japan','agra','seychelles','ladakh','paris','andaman','london',
+  'kerala','phuket','udaipur','alpine-valley','goa','kashmir','maldives-beach','varanasi'
+ ];
+ const labels = {vietnam:'Ha Long Bay',switzerland:'Swiss Alps',japan:'Mount Fuji'};
+ const featured = sequence.map(id=>{
+  const extra=heroExtras.find(x=>x.id===id);
+  const d=destinations.find(x=>x.id===(extra?.destination||id));
+  return d?{d,label:extra?.label||labels[id]||d.name,asset:id,credit:extra||d}:null;
+ }).filter(Boolean);
  const first=featured[0];
  main.classList.add('home-page');
  main.innerHTML=`
  <div class="wrap home-top">
-  <section class="hero cinematic-hero" aria-label="Featured travel destinations" aria-roledescription="carousel">
-   <div class="hero-slides">
-    ${featured.map(({d,label},i)=>`<div class="hero-slide ${i===0?'is-active':''}" data-hero-photo aria-hidden="${i!==0}"><img src="${photo(d)}" alt="${esc(label+' travel photograph')}" fetchpriority="${i===0?'high':'low'}" decoding="async"></div>`).join('')}
+  <section class="hero cinematic-hero" aria-label="Featured travel destinations">
+   <div class="hero-slides" aria-hidden="true">
+    ${featured.map(({asset},i)=>`<div class="hero-slide ${i===0?'is-active is-initial':''}" data-hero-photo><img src="/assets/photos/${esc(asset)}.jpg" alt="" fetchpriority="${i===0?'high':'low'}" decoding="async"></div>`).join('')}
    </div>
    <div class="hero-shade" aria-hidden="true"></div>
    <div class="hero-copy">
@@ -85,14 +93,8 @@ function home(){
    <div class="hero-destination">
     <span class="hero-destination-category" data-hero-category>${esc(first.d.country+' · '+first.d.theme)}</span>
     <a class="hero-destination-link" data-hero-link href="/destinations/${first.d.id}"><strong data-hero-location>${esc(first.label)}</strong><span aria-hidden="true">↗</span></a>
-    <a class="hero-credit" data-hero-credit href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(first.d.file)}" target="_blank" rel="noopener noreferrer">${esc(first.d.credit+' · '+first.d.license)}</a>
+    <a class="hero-credit" data-hero-credit href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(first.credit.file)}" target="_blank" rel="noopener noreferrer">${esc(first.credit.credit+' · '+first.credit.license)}</a>
    </div>
-   <div class="hero-controls" role="group" aria-label="Slideshow controls">
-    <div class="hero-pagination">${featured.map(({label},i)=>`<button type="button" class="hero-dot ${!i?'is-active':''}" data-hero-dot aria-label="Show ${esc(label)}" aria-pressed="${!i}"><span></span></button>`).join('')}</div>
-    <div class="hero-nav-buttons"><button type="button" data-hero-prev aria-label="Previous destination" title="Previous destination">←</button><button type="button" data-hero-next aria-label="Next destination" title="Next destination">→</button><button type="button" data-hero-pause aria-label="Pause slideshow" title="Pause slideshow">Ⅱ</button><span class="hero-counter" data-hero-counter></span></div>
-   </div>
-   <div class="hero-progress" aria-hidden="true"><span data-hero-progress></span></div>
-   <span class="sr-only" data-hero-status aria-live="polite"></span>
   </section>
   <form class="quick-search home-search" action="/plan" method="get">
    ${field('From','origin','Indore','text','required maxlength="120"')}
@@ -249,7 +251,7 @@ function tripsPage(){
  main.innerHTML='<div class="wrap">'+pageHead('My trips','Your saved plans are stored locally in this browser, not in a shared account.')+'<div id="saved-list"></div><section id="results" class="result-area"></section></div>';
  const list=main.querySelector('#saved-list');function render(){const trips=savedTrips();list.innerHTML=trips.length?trips.map((r,i)=>'<div class="saved-row"><div><h3>'+esc(r.brief?.destination)+'</h3><p>'+esc(r.brief?.origin)+' · '+esc(r.brief?.departure)+' – '+esc(r.brief?.return_date)+'</p></div><div class="saved-actions"><button class="btn btn-secondary btn-sm" data-open="'+i+'">Open</button><button class="btn btn-secondary btn-sm" data-delete="'+i+'">Remove</button></div></div>').join(''):'<div class="empty"><h2>No saved trips yet</h2><p>Build a plan, then save it to this browser.</p><a class="btn" href="/plan">Create my first trip ↗</a></div>';list.querySelectorAll('[data-open]').forEach(btn=>btn.addEventListener('click',()=>{const result=main.querySelector('#results');showPlan(result,trips[Number(btn.dataset.open)]);result.scrollIntoView({behavior:'smooth'})}));list.querySelectorAll('[data-delete]').forEach(btn=>btn.addEventListener('click',()=>{if(persistTrips(trips.filter((_,i)=>i!==Number(btn.dataset.delete)))){main.querySelector('#results').innerHTML='';render()}}))}render();
 }
-function aboutPage(){main.innerHTML='<div class="wrap">'+pageHead('How VoyageGraph works','Independent agents, one practical workspace.')+'<div class="grid-3">'+[['1','Trip request','The browser validates your travel preferences and sends a structured request to FastAPI.'],['2','LangGraph + MCP','Dedicated tasks run together. The MCP server connects to travel providers, never the browser.'],['3','Evidence and itinerary','Each result retains source, time, and verification limitations. Groq can optionally refine the draft.']].map(([n,t,d])=>'<div class="step-card"><span class="tool-icon">'+n+'</span><h3>'+t+'</h3><p>'+d+'</p></div>').join('')+'</div><section class="section"><div class="panel"><h2>Provider configuration</h2><div id="provider-status"><p>Checking server configuration…</p></div></div></section><section class="panel" id="photo-credits" style="margin-bottom:60px"><h2>Photo credits</h2><p class="muted">Real destination photographs from Wikimedia Commons, resized thumbnails displayed with cropping in cards. Each photo retains its own license.</p><ul class="photo-list">'+destinations.map(d=>'<li>'+esc(d.name)+': '+photoCredit(d)+'</li>').join('')+'</ul></section></div>';api('/api/health').then(data=>{document.querySelector('#provider-status').innerHTML=Object.entries(data.providers).map(([k,v])=>'<div class="summary-line">'+esc(k)+'<strong>'+ (v?'Configured / no key required':'Not configured')+'</strong></div>').join('')+'<p class="muted">'+esc(data.note)+'</p>'}).catch(()=>{document.querySelector('#provider-status').textContent='Server status unavailable.'})}
+function aboutPage(){main.innerHTML='<div class="wrap">'+pageHead('How VoyageGraph works','Independent agents, one practical workspace.')+'<div class="grid-3">'+[['1','Trip request','The browser validates your travel preferences and sends a structured request to FastAPI.'],['2','LangGraph + MCP','Dedicated tasks run together. The MCP server connects to travel providers, never the browser.'],['3','Evidence and itinerary','Each result retains source, time, and verification limitations. Groq can optionally refine the draft.']].map(([n,t,d])=>'<div class="step-card"><span class="tool-icon">'+n+'</span><h3>'+t+'</h3><p>'+d+'</p></div>').join('')+'</div><section class="section"><div class="panel"><h2>Provider configuration</h2><div id="provider-status"><p>Checking server configuration…</p></div></div></section><section class="panel" id="photo-credits" style="margin-bottom:60px"><h2>Photo credits</h2><p class="muted">Real destination photographs from Wikimedia Commons, resized thumbnails displayed with cropping in cards. Each photo retains its own license.</p><ul class="photo-list">'+destinations.map(d=>'<li>'+esc(d.name)+': '+photoCredit(d)+'</li>').join('')+heroExtras.map(d=>'<li>'+esc(d.label)+': '+photoCredit(d)+'</li>').join('')+'</ul></section></div>';api('/api/health').then(data=>{document.querySelector('#provider-status').innerHTML=Object.entries(data.providers).map(([k,v])=>'<div class="summary-line">'+esc(k)+'<strong>'+ (v?'Configured / no key required':'Not configured')+'</strong></div>').join('')+'<p class="muted">'+esc(data.note)+'</p>'}).catch(()=>{document.querySelector('#provider-status').textContent='Server status unavailable.'})}
 document.querySelectorAll('nav>a').forEach(a=>{if(a.getAttribute('href')===path)a.classList.add('active')});
 if(path==='/')home();else if(path==='/destinations')destinationList();else if(path.startsWith('/destinations/')){const d=destinations.find(x=>x.id===path.split('/')[2]);if(d)destinationDetail(d);else main.innerHTML='<div class="wrap empty">Destination not found.</div>'}else if(path==='/plan')planPage();else if(path==='/trips')tripsPage();else if(path==='/about')aboutPage();else if(tools.some(t=>path==='/'+t[0]))searchPage(path.slice(1));else main.innerHTML='<div class="wrap empty">Page not found.</div>';
 

@@ -25,6 +25,9 @@ separate from the project's MIT code license.
 | phuket.jpg | [Phuket Aerial.jpg](https://commons.wikimedia.org/wiki/File:Phuket_Aerial.jpg), Bennypc | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | varanasi.jpg | [Varanasi ghat.jpg](https://commons.wikimedia.org/wiki/File:Varanasi_ghat.jpg), Pushpendra Gautam | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
 | seychelles.jpg | [Anse Source d'Argent, La Digue, Seychelles.jpg](https://commons.wikimedia.org/wiki/File:Anse_Source_d%27Argent%2C_La_Digue%2C_Seychelles.jpg), Taktilis | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
+| london-night.jpg | [Westminster Bridge and Big Ben in London.jpg](https://commons.wikimedia.org/wiki/File:Westminster_Bridge_and_Big_Ben_in_London.jpg), William Warby | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) |
+| maldives-beach.jpg | [Maldives RBR beach 1.jpg](https://commons.wikimedia.org/wiki/File:Maldives_RBR_beach_1.jpg), B166-er | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
+| alpine-valley.jpg | [Valley of Lauterbrunnen, Switzerland.jpg](https://commons.wikimedia.org/wiki/File:Valley_of_Lauterbrunnen%2C_Switzerland.jpg), Nick Gray | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) |
 
 The website provides readable credits on destination pages and the Photo Credits
 section of /about. No endorsement by the photographers is implied.

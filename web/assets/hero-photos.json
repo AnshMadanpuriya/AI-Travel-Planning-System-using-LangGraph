@@ -1,0 +1,29 @@
+[
+  {
+    "id": "london-night",
+    "destination": "london",
+    "label": "London at dusk",
+    "file": "Westminster_Bridge_and_Big_Ben_in_London.jpg",
+    "credit": "William Warby",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  {
+    "id": "maldives-beach",
+    "destination": "maldives",
+    "label": "Maldives shoreline",
+    "file": "Maldives_RBR_beach_1.jpg",
+    "credit": "B166-er",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "alpine-valley",
+    "destination": "switzerland",
+    "label": "Lauterbrunnen valley",
+    "file": "Valley_of_Lauterbrunnen,_Switzerland.jpg",
+    "credit": "Nick Gray",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
+  }
+]

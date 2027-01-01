@@ -2,112 +2,77 @@
 const motionPreference = () => window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export function initHero(hero, slides) {
-  if (!hero || !slides.length) return;
+  if (!hero || slides.length < 2) return;
   const photos = [...hero.querySelectorAll('[data-hero-photo]')];
-  const dots = [...hero.querySelectorAll('[data-hero-dot]')];
+  const destination = hero.querySelector('.hero-destination');
   const location = hero.querySelector('[data-hero-location]');
   const category = hero.querySelector('[data-hero-category]');
   const link = hero.querySelector('[data-hero-link]');
   const credit = hero.querySelector('[data-hero-credit]');
-  const counter = hero.querySelector('[data-hero-counter]');
-  const pause = hero.querySelector('[data-hero-pause]');
-  const status = hero.querySelector('[data-hero-status]');
-  const progress = hero.querySelector('[data-hero-progress]');
   const preference = motionPreference();
-  const duration = 6500;
-  let current = 0, timer, userPaused = preference.matches, hovered = false, focused = false, inView = true;
-  let touchStart = null;
+  const duration = 1500;
+  let current = 0, shownCaption = 0, timer, captionTimer, captionHovered = false, focused = false, inView = true;
 
-  function canPlay() {
-    return !userPaused && !hovered && !focused && inView && !document.hidden && !preference.matches;
-  }
-  function schedule() {
-    clearTimeout(timer);
-    progress.classList.remove('running');
-    hero.classList.toggle('motion-paused', !canPlay());
-    if (canPlay()) {
-      // Restart the visual progress indicator with the same duration as autoplay.
-      void progress.offsetWidth;
-      progress.classList.add('running');
-      timer = setTimeout(() => show(current + 1), duration);
-    }
-  }
-  function updatePause() {
-    const stopped = userPaused || preference.matches;
-    pause.textContent = stopped ? '▶' : 'Ⅱ';
-    pause.setAttribute('aria-label', stopped ? 'Play slideshow' : 'Pause slideshow');
-    pause.title = stopped ? 'Play slideshow' : 'Pause slideshow';
-    pause.disabled = preference.matches;
-  }
-  function show(index, manual = false) {
-    current = (index + slides.length) % slides.length;
+  function updateCaption() {
+    if (captionHovered || focused) { destination.classList.remove('caption-dissolving'); return; }
     const slide = slides[current];
-    photos.forEach((p, i) => {
-      p.classList.toggle('is-active', current === i);
-      p.setAttribute('aria-hidden', String(current !== i));
-    });
-    dots.forEach((dot, i) => {
-      dot.classList.toggle('is-active', current === i);
-      dot.setAttribute('aria-pressed', String(current === i));
-    });
     location.textContent = slide.label;
     category.textContent = slide.d.country + ' · ' + slide.d.theme;
     link.href = '/destinations/' + slide.d.id;
-    credit.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(slide.d.file);
-    credit.textContent = slide.d.credit + ' · ' + slide.d.license;
-    counter.textContent = String(current + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
-    if (manual) status.textContent = 'Showing ' + slide.label;
+    credit.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(slide.credit.file);
+    credit.textContent = slide.credit.credit + ' · ' + slide.credit.license;
+    shownCaption = current;
+    destination.classList.remove('caption-dissolving');
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (!captionHovered && !focused && shownCaption !== current && !captionTimer) updateCaption();
+    if (!preference.matches && !document.hidden && inView && !captionHovered && !focused) {
+      timer = setTimeout(advance, duration);
+    }
+  }
+  function advance() {
+    // Avoid a blank frame if an image is still downloading or unavailable.
+    let next = current;
+    for (let offset = 1; offset < photos.length; offset++) {
+      const candidate = (current + offset) % photos.length;
+      const image = photos[candidate].querySelector('img');
+      if (image.complete && image.naturalWidth > 0) { next = candidate; break; }
+    }
+    if (next !== current) {
+      const previous = current;
+      current = next;
+      photos.forEach((photo, i) => {
+        photo.classList.remove('is-initial');
+        photo.classList.toggle('is-active', i === current);
+        photo.classList.toggle('is-previous', i === previous);
+      });
+      // Fade the caption out, swap when the incoming photo is dominant, then fade in.
+      destination.classList.add('caption-dissolving');
+      clearTimeout(captionTimer);
+      captionTimer = setTimeout(() => { captionTimer = null; updateCaption(); }, 500);
+    }
     schedule();
   }
 
-  hero.querySelector('[data-hero-prev]').addEventListener('click', () => show(current - 1, true));
-  hero.querySelector('[data-hero-next]').addEventListener('click', () => show(current + 1, true));
-  dots.forEach((dot, i) => dot.addEventListener('click', () => show(i, true)));
-  pause.addEventListener('click', () => {
-    userPaused = !userPaused;
-    if (!userPaused) { hovered = false; focused = false; }
-    updatePause();
-    schedule();
-  });
-  hero.addEventListener('mouseenter', () => { hovered = true; schedule(); });
-  hero.addEventListener('mouseleave', () => { hovered = false; schedule(); });
+  // The background never stops when the cursor is over the hero. Only freeze
+  // the linked caption while it is being read or interacted with.
+  destination.addEventListener('mouseenter', () => { captionHovered = true; schedule(); });
+  destination.addEventListener('mouseleave', () => { captionHovered = false; schedule(); });
   hero.addEventListener('focusin', () => { focused = true; schedule(); });
   hero.addEventListener('focusout', e => {
     if (!hero.contains(e.relatedTarget)) { focused = false; schedule(); }
   });
-  hero.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      show(current + (e.key === 'ArrowRight' ? 1 : -1), true);
-    }
-  });
-  hero.addEventListener('touchstart', e => {
-    if (e.target.closest('a,button')) return;
-    touchStart = [e.changedTouches[0].clientX, e.changedTouches[0].clientY];
-  }, { passive: true });
-  hero.addEventListener('touchend', e => {
-    if (!touchStart) return;
-    const dx = e.changedTouches[0].clientX - touchStart[0];
-    const dy = e.changedTouches[0].clientY - touchStart[1];
-    touchStart = null;
-    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) show(current + (dx < 0 ? 1 : -1), true);
-  }, { passive: true });
-  hero.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
   document.addEventListener('visibilitychange', schedule);
-  preference.addEventListener('change', () => {
-    if (preference.matches) userPaused = true;
-    updatePause();
-    schedule();
-  });
+  preference.addEventListener('change', schedule);
   if ('IntersectionObserver' in window) {
     const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+      inView = entry.isIntersecting && entry.intersectionRatio >= 0.15;
       schedule();
     }, { threshold: 0.15 });
     observer.observe(hero);
   }
-  updatePause();
-  show(0);
+  schedule();
 }
 
 export function initDestinationSuggestions(form, destinations) {

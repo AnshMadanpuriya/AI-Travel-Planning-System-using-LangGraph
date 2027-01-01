@@ -45,6 +45,17 @@ def test_home_motion_module_and_featured_photos():
     assert "prefers-reduced-motion" in response.text
     app_js = client.get("/assets/app.js").text
     assert "from './home-motion.js'" in app_js
+    assert "const duration = 1500" in response.text
+    assert "data-hero-prev" not in app_js
+    assert "data-hero-next" not in app_js
+    assert "data-hero-pause" not in app_js
+    assert "data-hero-dot" not in app_js
+    extras = client.get("/assets/hero-photos.json").json()
+    assert len(extras) == 3
+    for photo in extras:
+        assert photo["destination"] in web_app.DESTINATIONS
+        assert photo["credit"] and photo["licenseUrl"]
+        assert client.get(f"/assets/photos/{photo['id']}.jpg").content.startswith(b"\xff\xd8")
     for slug in ("vietnam", "switzerland", "london", "maldives", "jaipur", "bali"):
         assert slug in web_app.DESTINATIONS
         assert (Path(web_app.WEB) / "assets" / "photos" / f"{slug}.jpg").is_file()
