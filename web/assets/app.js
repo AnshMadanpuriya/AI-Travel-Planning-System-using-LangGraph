@@ -85,7 +85,8 @@ function home(){
  <div class="wrap home-top">
   <section class="hero cinematic-hero" aria-label="Featured travel destinations">
    <div class="hero-slides" aria-hidden="true">
-    ${featured.map(({asset},i)=>`<div class="hero-slide ${i===0?'is-active is-initial':''}" data-hero-photo><img src="/assets/photos/${esc(asset)}.jpg" alt="" fetchpriority="${i===0?'high':'low'}" decoding="async"></div>`).join('')}
+    <div class="hero-slide is-active is-initial" data-hero-photo data-slide-asset="${esc(first.asset)}"><img src="/assets/photos/${esc(first.asset)}.jpg" alt="" fetchpriority="high" decoding="async"></div>
+    <div class="hero-slide" data-hero-photo><img alt="" decoding="async"></div>
    </div>
    <div class="hero-shade" aria-hidden="true"></div>
    <div class="hero-copy">

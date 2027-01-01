@@ -3,15 +3,18 @@ const motionPreference = () => window.matchMedia('(prefers-reduced-motion: reduc
 
 export function initHero(hero, slides) {
   if (!hero || slides.length < 2) return;
-  const photos = [...hero.querySelectorAll('[data-hero-photo]')];
+  const layers = [...hero.querySelectorAll('[data-hero-photo]')];
+  if (layers.length !== 2) return;
   const destination = hero.querySelector('.hero-destination');
   const location = hero.querySelector('[data-hero-location]');
   const category = hero.querySelector('[data-hero-category]');
   const credit = hero.querySelector('[data-hero-credit]');
   const duration = 3000;
-  const fadeDuration = 1800;
-  const nativeFade = typeof photos[0]?.animate === 'function';
-  let current = 0, captionTimer, fade;
+  const fadeDuration = 2000;
+  const nativeFade = typeof layers[0].animate === 'function';
+  let front = layers[0], back = layers[1];
+  let current = 0, prepared = null, preparing = false, fading = false;
+  let stopped = false, captionTimer, fallbackTimer, fade;
   if (nativeFade) hero.classList.add('has-native-fade');
 
   hero.dataset.slideshow = 'running';
@@ -26,34 +29,88 @@ export function initHero(hero, slides) {
     destination.classList.remove('caption-dissolving');
   }
 
-  function advance() {
-    // Preserve the current frame until another decoded image is available.
-    let next = current;
-    for (let offset = 1; offset < photos.length; offset++) {
-      const candidate = (current + offset) % photos.length;
-      const image = photos[candidate].querySelector('img');
-      if (image.complete && image.naturalWidth > 0) { next = candidate; break; }
+  async function prepareNext() {
+    if (preparing || fading || stopped) return;
+    preparing = true;
+    prepared = null;
+    hero.dataset.nextReady = 'false';
+    const img = back.querySelector('img');
+    try {
+      // Download and decode the next photograph while its layer is hidden.
+      // A failed image is skipped without touching the visible photograph.
+      for (let offset = 1; offset < slides.length; offset++) {
+        const index = (current + offset) % slides.length;
+        const path = '/assets/photos/' + encodeURIComponent(slides[index].asset) + '.jpg';
+        try {
+          img.src = path;
+          if (typeof img.decode === 'function') {
+            await img.decode();
+          } else if (!img.complete) {
+            await new Promise((resolve, reject) => {
+              img.addEventListener('load', resolve, { once: true });
+              img.addEventListener('error', reject, { once: true });
+            });
+          }
+          if (stopped) return;
+          if (img.naturalWidth > 0) {
+            prepared = index;
+            back.dataset.slideAsset = slides[index].asset;
+            hero.dataset.nextReady = 'true';
+            break;
+          }
+        } catch {
+          if (stopped) return;
+        }
+      }
+    } finally {
+      preparing = false;
     }
-    if (next === current) return;
-    // Cancel the completed animation before reassigning stacking layers.
-    // The outgoing layer remains fully opaque underneath the incoming one.
-    fade?.cancel();
-    const previous = current;
-    current = next;
-    photos.forEach((photo, i) => {
-      photo.classList.remove('is-initial');
-      photo.classList.toggle('is-active', i === current);
-      photo.classList.toggle('is-previous', i === previous);
-    });
-    // Drive opacity directly with the Web Animations API, rather than a CSS
-    // class animation that can be shortened by a global reduced-motion rule.
-    // The opacity-only dissolve is gentle even with reduced motion enabled;
-    // CSS still disables the spatial zoom in that mode.
+  }
+
+  function advance() {
+    // Do not interrupt a running fade or expose an undecoded image.
+    if (stopped || fading) return;
+    if (prepared === null) {
+      void prepareNext();
+      return;
+    }
+    current = prepared;
+    prepared = null;
+    hero.dataset.nextReady = 'false';
+    fading = true;
+    const outgoing = front, incoming = back;
+    outgoing.classList.remove('is-active', 'is-initial');
+    outgoing.classList.add('is-previous');
+    incoming.classList.remove('is-previous', 'is-initial');
+    incoming.classList.add('is-active', 'is-transitioning');
+
+    function settle() {
+      if (stopped) return;
+      // Commit the final opacity before releasing the old layer. No visible
+      // image ever changes its source, transform or stacking order mid-fade.
+      incoming.style.opacity = '1';
+      fade?.cancel();
+      fade = null;
+      incoming.classList.remove('is-transitioning');
+      outgoing.style.opacity = '0';
+      outgoing.classList.remove('is-previous');
+      front = incoming;
+      back = outgoing;
+      fading = false;
+      void prepareNext();
+    }
+
     if (nativeFade) {
-      fade = photos[current].animate(
+      incoming.style.opacity = '0';
+      fade = incoming.animate(
         [{ opacity: 0 }, { opacity: 1 }],
-        { duration: fadeDuration, easing: 'linear', fill: 'both' },
+        { duration: fadeDuration, easing: 'cubic-bezier(.42,0,.58,1)', fill: 'both' },
       );
+      fade.finished.then(settle, () => {});
+    } else {
+      // CSS fallback uses the same fixed 2-second opacity dissolve.
+      incoming.style.opacity = '1';
+      fallbackTimer = setTimeout(settle, fadeDuration);
     }
     hero.dataset.slideIndex = String(current);
     clearTimeout(captionTimer);
@@ -61,13 +118,16 @@ export function initHero(hero, slides) {
     captionTimer = setTimeout(updateCaption, fadeDuration / 2);
   }
 
-  // An independent clock: no hover, keyboard focus, scroll/visibility or OS
-  // preference condition can silently disable the homepage photo rotation.
+  // Two permanent layers only. A stable independent clock, with no
+  // hover/focus/OS preference gating and no simultaneous zoom animation.
+  void prepareNext();
   const timer = window.setInterval(advance, duration);
   window.addEventListener('pagehide', e => {
     if (!e.persisted) {
+      stopped = true;
       clearInterval(timer);
       clearTimeout(captionTimer);
+      clearTimeout(fallbackTimer);
       fade?.cancel();
     }
   }, { once: true });

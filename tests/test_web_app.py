@@ -60,9 +60,11 @@ def test_home_motion_module_and_featured_photos():
     assert "await import(motionUrl.href)" in app_js
     assert "window.setInterval(advance, duration)" in response.text
     assert "const duration = 3000" in response.text
-    assert "const fadeDuration = 1800" in response.text
+    assert "const fadeDuration = 2000" in response.text
     assert "[{ opacity: 0 }, { opacity: 1 }]" in response.text
-    assert "easing: 'linear'" in response.text
+    assert "easing: 'cubic-bezier(.42,0,.58,1)'" in response.text
+    assert "await img.decode()" in response.text
+    assert "layers.length !== 2" in response.text
     assert "data-hero-prev" not in app_js
     assert "data-hero-next" not in app_js
     assert "data-hero-pause" not in app_js

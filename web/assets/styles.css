@@ -97,13 +97,12 @@ html { scroll-behavior: smooth; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .home-page .cinematic-hero { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.65fr); grid-template-rows:1fr; min-height:595px; margin-top:24px; border-radius:25px; background:#0b3941; isolation:isolate; }
 .hero-slides,.hero-slide,.hero-shade { position:absolute; inset:0; z-index:-2; }
-.hero-slide { opacity:0; z-index:0; overflow:hidden; }
+.hero-slides { isolation:isolate; contain:paint; }
+.hero-slide { opacity:0; z-index:0; overflow:hidden; will-change:opacity; contain:paint; }
 .hero-slide.is-previous { opacity:1; z-index:1; }
-.hero-slide.is-active { opacity:1; z-index:2; animation:hero-dissolve 1.8s linear both; }
-.cinematic-hero.has-native-fade .hero-slide.is-active { animation:none; }
-.hero-slide.is-initial { animation:none; }
-.hero-slide img { position:absolute; inset:0; width:100%; height:100%; transform:scale(1.015); transition:transform 4s ease-out; object-position:center 52%; }
-.hero-slide.is-active img,.hero-slide.is-previous img { transform:scale(1.045); }
+.hero-slide.is-active { opacity:1; z-index:2; }
+.cinematic-hero:not(.has-native-fade) .hero-slide.is-transitioning { animation:hero-dissolve 2s ease-in-out both; }
+.hero-slide img { position:absolute; inset:0; width:100%; height:100%; object-position:center 52%; transform:none; transition:none; }
 @keyframes hero-dissolve { from { opacity:0; } to { opacity:1; } }
 .hero-shade { z-index:-1; background:linear-gradient(90deg,#072d35f5 0%,#092f38df 29%,#0a3139a0 50%,#0b303a18 80%),linear-gradient(0deg,#062b34f7 0%,#082d3655 24%,transparent 55%); }
 .home-page .hero-copy { z-index:1; align-self:center; padding:55px 22px 80px 55px; }
@@ -113,7 +112,7 @@ html { scroll-behavior: smooth; }
 .hero-explore { font-size:.88rem; font-weight:700; color:#fff; display:inline-flex; gap:8px; align-items:center; padding:10px 0; }
 .hero-explore span { transition:transform .2s ease; }
 .hero-explore:hover span { transform:translateY(4px); }
-.hero-destination { z-index:1; align-self:end; justify-self:end; margin:0 33px 72px 0; text-align:right; max-width:90%; }
+.hero-destination { z-index:1; align-self:end; justify-self:end; margin:0 33px 72px 0; text-align:right; width:calc(100% - 33px); max-width:420px; min-width:0; height:145px; display:flex; flex-direction:column; justify-content:flex-end; }
 .hero-destination-category { display:block; font-size:.76rem; letter-spacing:.08em; text-transform:uppercase; color:#e0ede9; font-weight:700; margin-bottom:7px; }
 .hero-destination-title { display:flex; align-items:center; justify-content:flex-end; gap:12px; color:#fff; }
 .hero-destination-title strong { font-size:clamp(1.9rem,3.3vw,3.2rem); line-height:1.04; letter-spacing:-.045em; }
@@ -155,7 +154,7 @@ html { scroll-behavior: smooth; }
  .home-page .hero-copy p { font-size:.95rem; margin:16px 0 20px; }
  .hero-actions { gap:6px 15px; }
  .hero-actions .btn { font-size:.85rem; min-height:44px; }
- .hero-destination { justify-self:start; text-align:left; margin:0 22px 26px; max-width:calc(100% - 44px); }
+ .hero-destination { justify-self:start; text-align:left; margin:0 22px 26px; width:calc(100% - 44px); max-width:calc(100% - 44px); height:112px; }
  .hero-destination-title { justify-content:flex-start; }
  .hero-destination-title strong { font-size:1.9rem; }
  .hero-destination-category { font-size:.66rem; }
@@ -174,13 +173,12 @@ html { scroll-behavior: smooth; }
 }
 
 
-.hero-destination { transition:opacity .55s ease-in-out; }
+.hero-destination { transition:opacity .65s ease-in-out; }
 .hero-destination.caption-dissolving { opacity:0; }
 .hero-destination:focus-within { opacity:1; }
 /* Keep a gentle opacity-only dissolve even in reduced-motion mode; no pan,
    zoom or translation. Native animation is independent of the CSS override. */
 @media(prefers-reduced-motion:reduce) {
- .cinematic-hero:not(.has-native-fade) .hero-slide.is-active:not(.is-initial) { animation:hero-dissolve 1.8s linear both!important; }
- .cinematic-hero:not(.has-native-fade) .hero-slide.is-active:not(.is-initial) { animation-duration:1.8s!important; }
- .hero-destination { transition:opacity .55s ease-in-out!important; }
+  .cinematic-hero:not(.has-native-fade) .hero-slide.is-transitioning { animation:hero-dissolve 2s ease-in-out both!important; animation-duration:2s!important; }
+ .hero-destination { transition:opacity .65s ease-in-out!important; }
 }
