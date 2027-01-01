@@ -63,6 +63,8 @@ def run():
         assert page.locator(".studio-road-route").count() == 0
         page.set_viewport_size({"width": 1440, "height": 1000})
         page.goto(BASE + "/plan?destination=Jaipur")
+        expect(page.locator("#ai-draft")).to_be_enabled()
+        expect(page.locator("#ai-draft")).not_to_be_checked()
         page.locator("#plan-form button[type=submit]").click()
         expect(page.locator(".studio-timeline")).to_be_visible(timeout=20000)
         expect(page.locator(".studio-compact-map .leaflet-container")).to_be_visible(timeout=20000)

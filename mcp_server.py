@@ -5,8 +5,10 @@ from __future__ import annotations
 import math
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, date, datetime
+from threading import Lock
 from typing import Any
 
 import requests
@@ -31,7 +33,9 @@ OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 TAVILY_URL = "https://api.tavily.com/search"
 FX_RATE_URL = "https://api.frankfurter.dev/v2/rate"
 REQUEST_TIMEOUT = max(int(os.getenv("REQUEST_TIMEOUT_SECONDS", "30")), 5)
-_location_cache: dict[str, dict[str, Any]] = {}
+_location_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_location_pending: dict[str, Future] = {}
+_location_lock = Lock()
 
 
 def _utc_now() -> str:
@@ -49,6 +53,8 @@ def _parse_date(value: str, field_name: str, *, allow_past: bool = False) -> dat
 
 
 def _safe_error(service: str, error: Exception) -> dict[str, str]:
+    if isinstance(error, (requests.Timeout, TimeoutError)):
+        return {"error": f"{service} timed out. Retry this search."}
     if isinstance(error, requests.HTTPError) and error.response is not None:
         return {"error": f"{service} returned HTTP {error.response.status_code}."}
     if isinstance(error, ValueError):
@@ -77,23 +83,47 @@ def _serpapi_request(parameters: dict[str, Any]) -> dict[str, Any]:
 
 
 def _resolve_flight_location(place: str) -> dict[str, Any]:
+    """Coalesce flight autocomplete requests across outbound and return agents."""
     clean_place = place.strip()
     if not clean_place:
         raise ValueError("Flight location cannot be empty.")
+    iata = len(clean_place) == 3 and clean_place.isalpha() and clean_place.isupper()
+    cache_key = ("iata:" if iata else "city:") + clean_place.casefold()
+    with _location_lock:
+        if cache_key in _location_cache:
+            _location_cache.move_to_end(cache_key)
+            return _location_cache[cache_key]
+        future = _location_pending.get(cache_key)
+        leader = future is None
+        if leader:
+            future = Future()
+            _location_pending[cache_key] = future
+    if not leader:
+        # One request in flight per city, without serializing different cities.
+        return future.result(timeout=REQUEST_TIMEOUT + 2)
+    try:
+        resolved = _lookup_flight_location(clean_place, iata)
+        with _location_lock:
+            _location_cache[cache_key] = resolved
+            if len(_location_cache) > 128:
+                _location_cache.popitem(last=False)
+        future.set_result(resolved)
+        return resolved
+    except BaseException as error:
+        future.set_exception(error)
+        raise
+    finally:
+        with _location_lock:
+            _location_pending.pop(cache_key, None)
 
-    cache_key = clean_place.casefold()
-    if cache_key in _location_cache:
-        return _location_cache[cache_key]
 
-    if len(clean_place) == 3 and clean_place.isalpha() and clean_place.isupper():
-        resolved = {
+def _lookup_flight_location(clean_place: str, iata: bool) -> dict[str, Any]:
+    if iata:
+        return {
             "name": clean_place,
             "search_id": clean_place,
             "airports": [{"code": clean_place, "name": "Provided IATA airport code"}],
         }
-        _location_cache[cache_key] = resolved
-        return resolved
-
     data = _serpapi_request(
         {
             "engine": "google_flights_autocomplete",
@@ -123,7 +153,6 @@ def _resolve_flight_location(place: str) -> dict[str, Any]:
     }
     if not resolved["search_id"]:
         raise ValueError(f"No flight search identifier was found for '{clean_place}'.")
-    _location_cache[cache_key] = resolved
     return resolved
 
 
@@ -222,8 +251,12 @@ def search_flights_data(
         if max_price_inr < 0:
             raise ValueError("Maximum flight price cannot be negative.")
 
-        origin_location = _resolve_flight_location(origin)
-        destination_location = _resolve_flight_location(destination)
+        # Two independent city lookups run together; the reverse flight shares
+        # their in-flight results instead of consuming duplicate provider quota.
+        with ThreadPoolExecutor(max_workers=2) as lookup:
+            first = lookup.submit(_resolve_flight_location, origin)
+            second = lookup.submit(_resolve_flight_location, destination)
+            origin_location, destination_location = first.result(), second.result()
         if origin_location["search_id"] == destination_location["search_id"]:
             raise ValueError("Origin and destination must be different.")
 

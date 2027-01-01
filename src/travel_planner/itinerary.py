@@ -200,7 +200,7 @@ async def synthesize_itinerary(brief: TripBrief, evidence: list[dict]) -> dict:
         api_key=settings.groq_api_key,
         model=settings.groq_model,
         temperature=0.1,
-        timeout=15,
+        timeout=min(12, settings.plan_ai_timeout_seconds),
         max_retries=0,
         model_kwargs={"response_format": {"type": "json_object"}},
         **({"reasoning_effort": "low"} if "gpt-oss" in settings.groq_model else {}),
@@ -228,7 +228,7 @@ async def synthesize_itinerary(brief: TripBrief, evidence: list[dict]) -> dict:
     middle = list(range(2, brief.days))
     # Small bounded requests avoid the previous single response truncation.
     try:
-        async with asyncio.timeout(42):
+        async with asyncio.timeout(settings.plan_ai_timeout_seconds):
             for i in range(0, len(middle), 3):
                 batch = middle[i : i + 3]
                 try:

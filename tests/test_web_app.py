@@ -159,7 +159,7 @@ def test_health_hides_credentials(monkeypatch):
 
 
 def test_trip_planner_routes_and_partial_data(monkeypatch):
-    async def fake_fetch(tasks):
+    async def fake_fetch(tasks, **kwargs):
         return [
             {
                 "agent": t.agent,
@@ -209,7 +209,7 @@ def test_trip_planner_routes_and_partial_data(monkeypatch):
     ],
 )
 def test_search_routes_call_allowed_mcp_tools(monkeypatch, kind, tool):
-    async def fake_fetch(tasks):
+    async def fake_fetch(tasks, **kwargs):
         return [{"tool": task.tool, "arguments": task.arguments} for task in tasks]
 
     monkeypatch.setattr(web_app, "fetch_evidence", fake_fetch)

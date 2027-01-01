@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import os
+import time
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -278,19 +279,33 @@ async def create_plan(payload: PlanRequest):
         tasks = trip_tasks(brief)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    settings = Settings.from_env()
     async with provider_slots:
-        evidence = await fetch_evidence(tasks)
-        draft, draft_error = build_itinerary_cards(brief, evidence), None
+        started = time.monotonic()
+        live_timeout = settings.plan_live_timeout_seconds
+        # Keep standalone Travel tools generous; the combined trip has a
+        # tighter deadline and preserves any agents that complete in time.
+        evidence = await fetch_evidence(
+            tasks,
+            session_timeout=live_timeout,
+            task_timeout=max(4, live_timeout - 4),
+            request_timeout_seconds=max(5, (live_timeout - 2) // 2),
+        )
+        live_elapsed = time.monotonic() - started
+        draft = build_itinerary_cards(brief, evidence)
         places = available_places(evidence)
-        matrix, points = None, matrix_points(places, evidence)
+        points = matrix_points(places, evidence)
         modes = route_modes()
         optimization_mode = (
             "walking" if modes["walking"] else "driving" if modes["driving"] else None
         )
-        if optimization_mode and points and brief.days > 2:
-            # A bounded optional MCP call: its failure never erases the trip.
+
+        async def optimize_map():
+            remaining = min(settings.plan_map_timeout_seconds, live_timeout + 2 - live_elapsed)
+            if not optimization_mode or not points or brief.days <= 2 or remaining < 1:
+                return None
             try:
-                async with asyncio.timeout(12):
+                async with asyncio.timeout(remaining):
                     extra = await fetch_evidence(
                         [
                             Task(
@@ -298,17 +313,40 @@ async def create_plan(payload: PlanRequest):
                                 "get_day_route_matrix",
                                 {"mode": optimization_mode, "points": points},
                             )
-                        ]
+                        ],
+                        session_timeout=remaining,
+                        task_timeout=remaining,
+                        request_timeout_seconds=5,
                     )
                 if extra and extra[0].get("status") == "success":
-                    matrix = extra[0].get("result")
-            except TimeoutError:
-                pass
-        if payload.ai_draft:
-            try:
-                draft = await synthesize_itinerary(brief, evidence)
+                    return extra[0].get("result")
             except Exception:
-                draft_error = "AI personalization unavailable. Your complete suggested itinerary is shown instead."
+                pass
+            # Geographic clustering and on-demand routes remain available.
+            return None
+
+        async def personalize():
+            if not payload.ai_draft:
+                return draft, None
+            try:
+                enriched = await synthesize_itinerary(brief, evidence)
+                if enriched.get("fallback_days", 0):
+                    count = enriched.get("ai_days", 0)
+                    total = max(0, brief.days - 2)
+                    return enriched, (
+                        f"AI personalized {count} of {total} sightseeing days. "
+                        "The remaining days use the complete suggested itinerary."
+                    )
+                return enriched, None
+            except Exception:
+                return (
+                    draft,
+                    "AI personalization unavailable. Your complete suggested itinerary is shown instead.",
+                )
+
+        # Optional map optimization and AI personalization are independent.
+        # They should not add their latencies together.
+        matrix, (draft, draft_error) = await asyncio.gather(optimize_map(), personalize())
     budget = next(
         (
             item["result"]
@@ -333,6 +371,7 @@ async def create_plan(payload: PlanRequest):
         "draft": draft,
         "map_plan": map_snapshot,
         "draft_error": draft_error,
+        "generation_seconds": round(time.monotonic() - started, 2),
         "partial": any(
             item["status"] != "success" and not item.get("optional") for item in evidence
         ),

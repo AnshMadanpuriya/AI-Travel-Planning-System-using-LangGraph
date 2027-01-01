@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import operator
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date
 from typing import Annotated, Any, TypedDict
@@ -180,7 +181,10 @@ async def execute_task(client: Any, task: Task, timeout: float) -> dict[str, Any
         if not data.get("error") and not getattr(raw, "is_error", False):
             status = "success"
     except TimeoutError:
-        data = {"error": "Provider timed out. No data verified."}
+        data = {
+            "error": "Provider timed out. No data verified.",
+            "resolution": "Retry this search from Travel tools.",
+        }
     except Exception:
         data = {"error": "MCP call unavailable. No data verified."}
     return {
@@ -191,7 +195,13 @@ async def execute_task(client: Any, task: Task, timeout: float) -> dict[str, Any
     }
 
 
-async def run_tasks(tasks: list[Task], client: Any, timeout: float = 25) -> list[dict]:
+async def run_tasks(
+    tasks: list[Task],
+    client: Any,
+    timeout: float = 25,
+    *,
+    on_result: Callable[[dict], None] | None = None,
+) -> list[dict]:
     """Fan out named graph nodes; reducer collects independent evidence."""
     if not tasks:
         return []
@@ -199,7 +209,10 @@ async def run_tasks(tasks: list[Task], client: Any, timeout: float = 25) -> list
 
     def make_node(task: Task):
         async def node(state: WorkspaceState) -> WorkspaceState:
-            return {"evidence": [await execute_task(client, task, timeout)]}
+            result = await execute_task(client, task, timeout)
+            if on_result:
+                on_result(result)
+            return {"evidence": [result]}
 
         return node
 
@@ -228,10 +241,12 @@ async def run_tasks(tasks: list[Task], client: Any, timeout: float = 25) -> list
                 result = await execute_task(
                     client,
                     Task(task.agent, task.tool, {**task.arguments, "evidence": inputs}),
-                    timeout,
+                    min(timeout, 3),
                 )
                 # Avoid duplicating provider payloads in the public trace.
                 result["arguments"] = task.arguments
+                if on_result:
+                    on_result(result)
                 results.append(result)
             return {"evidence": results}
 
@@ -244,7 +259,14 @@ async def run_tasks(tasks: list[Task], client: Any, timeout: float = 25) -> list
     return result["evidence"]
 
 
-async def fetch_evidence(tasks: list[Task]) -> list[dict]:
+async def fetch_evidence(
+    tasks: list[Task],
+    *,
+    session_timeout: float = 50,
+    task_timeout: float = 25,
+    request_timeout_seconds: int | None = None,
+) -> list[dict]:
+    """A bounded MCP session; completed agent data survives a session deadline."""
     settings = Settings.from_env()
     skipped = []
     active = []
@@ -278,20 +300,48 @@ async def fetch_evidence(tasks: list[Task]) -> list[dict]:
             active.append(task)
     if not active:
         return skipped
+    completed: list[dict] = []
+    started = time.monotonic()
     try:
-        async with asyncio.timeout(50):
-            async with Client(provider_transport(settings)) as client:
-                return skipped + await run_tasks(active, client)
-    except Exception:
-        return skipped + [
-            {
-                **asdict(task),
-                "status": "error",
-                "elapsed_seconds": 0,
-                "result": {"error": "MCP server could not complete the session."},
-            }
-            for task in active
-        ]
+        async with asyncio.timeout(session_timeout):
+            transport = (
+                provider_transport(settings, request_timeout_seconds=request_timeout_seconds)
+                if request_timeout_seconds is not None
+                else provider_transport(settings)
+            )
+            async with Client(transport) as client:
+                results = await run_tasks(
+                    active, client, timeout=task_timeout, on_result=completed.append
+                )
+        return skipped + results
+    except Exception as exc:
+        timed_out = isinstance(exc, TimeoutError)
+        elapsed = round(time.monotonic() - started, 2)
+        missing = []
+        for task in active:
+            if any(
+                row["agent"] == task.agent
+                and row["tool"] == task.tool
+                and row["arguments"] == task.arguments
+                for row in completed
+            ):
+                continue
+            missing.append(
+                {
+                    **asdict(task),
+                    "status": "error",
+                    "elapsed_seconds": elapsed,
+                    "result": {
+                        "error": "Provider timed out. No data verified."
+                        if timed_out
+                        else "MCP server could not complete the session.",
+                        "resolution": "Retry this individual search from Travel tools."
+                        if timed_out
+                        else "Check the server connection and retry.",
+                    },
+                }
+            )
+        return skipped + completed + missing
 
 
 def fetch_evidence_sync(tasks: list[Task]) -> list[dict]:

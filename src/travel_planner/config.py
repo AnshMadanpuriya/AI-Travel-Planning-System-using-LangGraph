@@ -41,6 +41,9 @@ class Settings:
     planner_timeout_seconds: int = 55
     groq_max_output_tokens: int = 1536
     groq_tpm_budget: int = 8000
+    plan_live_timeout_seconds: int = 18
+    plan_ai_timeout_seconds: int = 16
+    plan_map_timeout_seconds: int = 5
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -54,6 +57,11 @@ class Settings:
             planner_timeout_seconds=min(_positive_int("PLANNER_TIMEOUT_SECONDS", 55), 55),
             groq_max_output_tokens=min(_positive_int("GROQ_MAX_OUTPUT_TOKENS", 1536), 1536),
             groq_tpm_budget=_positive_int("GROQ_TPM_BUDGET", 8000),
+            plan_live_timeout_seconds=min(
+                max(_positive_int("PLAN_LIVE_TIMEOUT_SECONDS", 18), 8), 40
+            ),
+            plan_ai_timeout_seconds=min(_positive_int("PLAN_AI_TIMEOUT_SECONDS", 16), 42),
+            plan_map_timeout_seconds=min(_positive_int("PLAN_MAP_TIMEOUT_SECONDS", 5), 12),
         )
 
     def require_agent_key(self) -> None:
@@ -71,7 +79,9 @@ class Settings:
         }
 
 
-def provider_transport(settings: Settings) -> PythonStdioTransport:
+def provider_transport(
+    settings: Settings, *, request_timeout_seconds: int | None = None
+) -> PythonStdioTransport:
     """Pass only provider configuration and the host's existing network settings.
 
     MCP stdio deliberately limits inherited environment variables. Deployed
@@ -103,6 +113,10 @@ def provider_transport(settings: Settings) -> PythonStdioTransport:
     }
     allowed = provider_keys | network_keys | {key.lower() for key in network_keys}
     env = {key: os.environ[key] for key in allowed if key in os.environ}
+    if request_timeout_seconds is not None:
+        env["REQUEST_TIMEOUT_SECONDS"] = str(
+            min(settings.request_timeout_seconds, request_timeout_seconds)
+        )
     return PythonStdioTransport(
         settings.mcp_server_path, env=env, cwd=str(PROJECT_ROOT), keep_alive=False
     )

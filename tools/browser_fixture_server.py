@@ -8,7 +8,7 @@ import uvicorn
 import web_app
 
 
-async def fake_fetch(tasks):
+async def fake_fetch(tasks, **kwargs):
     out = []
     for t in tasks:
         result = {}
@@ -67,5 +67,12 @@ async def fake_fetch(tasks):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as db_dir:
         os.environ["VOYAGEGRAPH_DB_PATH"] = os.path.join(db_dir, "smoke.sqlite3")
+        # The Quick plan toggle must remain unchecked even when AI is configured.
+        os.environ["GROQ_API_KEY"] = "fixture-key"
+
+        async def unexpected_ai(*args, **kwargs):
+            raise AssertionError("The default browser smoke plan should not invoke AI.")
+
+        web_app.synthesize_itinerary = unexpected_ai
         web_app.fetch_evidence = fake_fetch
         uvicorn.run(web_app.app, host="127.0.0.1", port=8765)
