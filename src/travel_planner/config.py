@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
+from fastmcp.client.transports import PythonStdioTransport
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
@@ -68,3 +69,33 @@ class Settings:
             "Destination research": bool(self.tavily_api_key),
             "Weather forecast": True,
         }
+
+
+def provider_transport(settings: Settings) -> PythonStdioTransport:
+    """Pass only provider configuration and the host's existing network settings.
+
+    MCP stdio deliberately limits inherited environment variables. Deployed
+    secrets and authorized HTTPS proxy / CA settings must reach the provider
+    subprocess, without passing unrelated credentials into it.
+    """
+    provider_keys = {
+        "SERPAPI_API_KEY",
+        "TAVILY_API_KEY",
+        "OSRM_BASE_URL",
+        "REQUEST_TIMEOUT_SECONDS",
+    }
+    network_keys = {
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+    }
+    allowed = provider_keys | network_keys | {key.lower() for key in network_keys}
+    env = {key: os.environ[key] for key in allowed if key in os.environ}
+    return PythonStdioTransport(
+        settings.mcp_server_path, env=env, cwd=str(PROJECT_ROOT), keep_alive=False
+    )

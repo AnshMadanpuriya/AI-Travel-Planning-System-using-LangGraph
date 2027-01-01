@@ -15,7 +15,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 from langchain_groq import ChatGroq
 from langgraph.graph import END, START, StateGraph
 
-from .config import Settings
+from .config import Settings, provider_transport
 from .payloads import byte_size, clip_text, compact_result, compact_schema, encode, partial_answer
 
 SYSTEM_PROMPT = """You are VoyageGraph. Today is {today}.
@@ -203,8 +203,12 @@ async def plan_trip(query: str, history: Sequence[dict[str, str]] | None = None)
 
     try:
         async with asyncio.timeout(settings.planner_timeout_seconds):
-            async with Client(settings.mcp_server_path) as mcp_client:
-                mcp_tools = await mcp_client.list_tools()
+            async with Client(provider_transport(settings)) as mcp_client:
+                mcp_tools = [
+                    tool
+                    for tool in await mcp_client.list_tools()
+                    if tool.name != "build_smart_trip_budget"
+                ]
                 schemas = [_mcp_tool_to_schema(tool) for tool in mcp_tools]
                 available_tools = [tool.name for tool in mcp_tools]
                 tool_llm = llm.bind_tools(schemas, parallel_tool_calls=True)

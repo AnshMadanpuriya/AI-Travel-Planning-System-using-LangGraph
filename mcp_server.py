@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import UTC, date, datetime
 from typing import Any
 
 import requests
 from dotenv import load_dotenv
 from fastmcp import FastMCP
+
+from travel_planner.budget import build_smart_budget, decimal_number
 
 load_dotenv()
 
@@ -17,6 +20,7 @@ SERPAPI_URL = "https://serpapi.com/search.json"
 OPEN_METEO_GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 TAVILY_URL = "https://api.tavily.com/search"
+FX_RATE_URL = "https://api.frankfurter.dev/v2/rate"
 REQUEST_TIMEOUT = max(int(os.getenv("REQUEST_TIMEOUT_SECONDS", "30")), 5)
 _location_cache: dict[str, dict[str, Any]] = {}
 
@@ -257,6 +261,7 @@ def search_flights_data(
                     "layovers": raw_offer.get("layovers", []),
                     "duration_minutes": raw_offer.get("total_duration"),
                     "price_inr": raw_offer.get("price"),
+                    "price_scope": "single_traveler" if adults == 1 else "unconfirmed",
                     "emissions_grams": (raw_offer.get("carbon_emissions") or {}).get("this_flight"),
                 }
             )
@@ -328,10 +333,18 @@ def search_hotels_data(
                     "hotel_class": property_data.get("hotel_class"),
                     "rating": property_data.get("overall_rating"),
                     "reviews": property_data.get("reviews"),
-                    "nightly_rate": nightly_rate.get("lowest"),
-                    "nightly_rate_value": nightly_rate.get("extracted_lowest"),
-                    "total_rate": total_rate.get("lowest"),
-                    "total_rate_value": total_rate.get("extracted_lowest"),
+                    "nightly_rate": nightly_rate.get("after_taxes_fees")
+                    or nightly_rate.get("display_price")
+                    or nightly_rate.get("lowest"),
+                    "nightly_rate_value": nightly_rate.get("extracted_after_taxes_fees")
+                    or nightly_rate.get("extracted_display_price")
+                    or nightly_rate.get("extracted_lowest"),
+                    "total_rate": total_rate.get("after_taxes_fees")
+                    or total_rate.get("display_price")
+                    or total_rate.get("lowest"),
+                    "total_rate_value": total_rate.get("extracted_after_taxes_fees")
+                    or total_rate.get("extracted_display_price")
+                    or total_rate.get("extracted_lowest"),
                     "free_cancellation": property_data.get("free_cancellation"),
                     "amenities": (property_data.get("amenities") or [])[:8],
                 }
@@ -538,6 +551,67 @@ def calculate_trip_budget(
         return build_budget(days, travelers, daily_budget_per_person_inr)
     except Exception as error:
         return _safe_error("Budget calculator", error)
+
+
+@mcp.tool()
+def build_smart_trip_budget(
+    budget_inr: int, reserve_percent: int, days: int, travelers: int, evidence: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Reconcile normalized flight and stay evidence with the trip budget and reserve."""
+    try:
+        return build_smart_budget(budget_inr, reserve_percent, days, travelers, evidence[:12])
+    except Exception as error:
+        return _safe_error("Smart budget", error)
+
+
+def exchange_rate_data(base: str, quote: str, rate_date: str = "") -> dict[str, Any]:
+    """Lookup a dated reference rate; never substitute a guessed rate."""
+    try:
+        base, quote = base.upper(), quote.upper()
+        if not re.fullmatch(r"[A-Z]{3}", base) or not re.fullmatch(r"[A-Z]{3}", quote):
+            raise ValueError("Use valid three-letter currency codes.")
+        requested = _parse_date(rate_date, "rate_date", allow_past=True) if rate_date else None
+        if requested and requested > date.today():
+            raise ValueError("Reference rates cannot be requested for future dates.")
+        if base == quote:
+            return {
+                "base": base,
+                "quote": quote,
+                "rate": "1",
+                "rate_date": str(requested or date.today()),
+                "checked_at_utc": _utc_now(),
+                "source": "Same-currency conversion",
+            }
+        # Bound latest reference rates to the server's calendar date, rather
+        # than accepting a future-dated provider snapshot near a date boundary.
+        as_of = requested or date.today()
+        data = _get_json(f"{FX_RATE_URL}/{base}/{quote}", params={"date": as_of.isoformat()})
+        rate = decimal_number(data.get("rate"))
+        published = _parse_date(str(data.get("date", "")), "published date", allow_past=True)
+        if (
+            data.get("base") != base
+            or data.get("quote") != quote
+            or rate is None
+            or not 0 < rate <= 1_000_000_000
+            or published > (requested or date.today())
+        ):
+            raise ValueError("The exchange-rate provider returned an invalid reference rate.")
+        return {
+            "base": base,
+            "quote": quote,
+            "rate": str(rate),
+            "rate_date": str(published),
+            "checked_at_utc": _utc_now(),
+            "source": "Frankfurter reference rates",
+        }
+    except Exception as error:
+        return _safe_error("Exchange rate", error)
+
+
+@mcp.tool()
+def get_exchange_rate(base: str, quote: str, rate_date: str = "") -> dict[str, Any]:
+    """Fetch a published reference rate with its effective date and lookup timestamp."""
+    return exchange_rate_data(base, quote, rate_date)
 
 
 def _geocode_city(city: str) -> dict[str, Any]:

@@ -14,7 +14,7 @@ from fastmcp import Client
 from langgraph.graph import END, START, StateGraph
 
 from .agent import _extract_tool_result
-from .config import Settings
+from .config import Settings, provider_transport
 from .itinerary import synthesize_itinerary as synthesize_itinerary
 
 
@@ -26,6 +26,7 @@ class TripBrief:
     return_date: date
     travelers: int = 2
     budget_inr: int = 80_000
+    reserve_percent: int = 10
     interests: str = "Nature, local food"
     pace: str = "Balanced"
     notes: str = ""
@@ -44,6 +45,8 @@ class TripBrief:
             raise ValueError("Choose a future trip lasting 2–30 days.")
         if not 1 <= self.travelers <= 9 or not 1 <= self.budget_inr <= 10_000_000:
             raise ValueError("Choose 1–9 travelers and a positive budget up to ₹1 crore.")
+        if not 0 <= self.reserve_percent <= 50:
+            raise ValueError("Choose an emergency reserve between 0 and 50 percent.")
         if any(len(city) > 120 for city in (self.origin, self.destination)):
             raise ValueError("City names must be under 120 characters.")
         if len(self.interests) > 250 or len(self.notes) > 1000:
@@ -52,7 +55,7 @@ class TripBrief:
     def query(self) -> str:
         return (
             f"{self.origin} to {self.destination}, {self.departure} to {self.return_date}, "
-            f"{self.travelers} adults, total budget INR {self.budget_inr}, "
+            f"{self.travelers} adults, total budget INR {self.budget_inr}, reserve {self.reserve_percent}%, "
             f"interests: {self.interests}, pace: {self.pace}. Preferences: {self.notes}"
         )
 
@@ -129,13 +132,12 @@ def trip_tasks(brief: TripBrief) -> list[Task]:
         ),
         Task(
             "Budget",
-            "calculate_trip_budget",
+            "build_smart_trip_budget",
             {
                 "days": brief.days,
                 "travelers": brief.travelers,
-                "daily_budget_per_person_inr": max(
-                    1, (brief.budget_inr * 65 // 100) // (brief.days * brief.travelers)
-                ),
+                "budget_inr": brief.budget_inr,
+                "reserve_percent": brief.reserve_percent,
             },
         ),
         Task(
@@ -202,12 +204,42 @@ async def run_tasks(tasks: list[Task], client: Any, timeout: float = 25) -> list
         return node
 
     names = []
+    budget_tasks = []
     for index, task in enumerate(tasks):
+        if task.tool == "build_smart_trip_budget":
+            budget_tasks.append(task)
+            continue
         name = f"agent_{index}"
         names.append(name)
         graph.add_node(name, make_node(task))
         graph.add_edge(START, name)
-    graph.add_edge(names, END)
+
+    if budget_tasks:
+
+        async def reconcile(state: WorkspaceState) -> WorkspaceState:
+            # Only relevant search outcomes cross the MCP boundary for reconciliation.
+            inputs = [
+                item
+                for item in state["evidence"]
+                if item.get("agent") in {"Outbound", "Return", "Stays"}
+            ]
+            results = []
+            for task in budget_tasks:
+                result = await execute_task(
+                    client,
+                    Task(task.agent, task.tool, {**task.arguments, "evidence": inputs}),
+                    timeout,
+                )
+                # Avoid duplicating provider payloads in the public trace.
+                result["arguments"] = task.arguments
+                results.append(result)
+            return {"evidence": results}
+
+        graph.add_node("reconcile_budget", reconcile)
+        graph.add_edge(names if names else START, "reconcile_budget")
+        graph.add_edge("reconcile_budget", END)
+    else:
+        graph.add_edge(names, END)
     result = await graph.compile().ainvoke({"evidence": []})
     return result["evidence"]
 
@@ -248,7 +280,7 @@ async def fetch_evidence(tasks: list[Task]) -> list[dict]:
         return skipped
     try:
         async with asyncio.timeout(50):
-            async with Client(settings.mcp_server_path) as client:
+            async with Client(provider_transport(settings)) as client:
                 return skipped + await run_tasks(active, client)
     except Exception:
         return skipped + [

@@ -60,6 +60,39 @@ Never commit an API key. Forecasts are limited to the provider's returned
 horizon, road durations are modelled rather than live traffic, and flight and
 hotel prices are search-time snapshots, not booking guarantees.
 
+## Smart budget management
+
+Open **Smart budget** after generating a trip. The budget reconciliation node runs
+after the MCP flight and hotel searches, so available prices feed the forecast.
+Returned search prices are distinct from assumptions: an unclear group airfare
+uses a conservative per-traveler calculation, and a nightly rate without a
+full-stay price uses the number of nights. Both are visibly marked estimates.
+Missing search data is replaced by editable budget allocations, never invented
+prices. Hotel occupancy, taxes, baggage and final fares still need verification.
+
+- Set an emergency reserve from 0–50% in the trip form or budget dashboard.
+- Compare outbound, return and hotel search options; cheaper returned options
+  are suggested when switching would reduce an over-budget projection.
+- Edit total trip allowances for food, local transport, activities and other
+  costs (including visa, insurance or shopping when relevant).
+- Add paid expenses by date and category, in INR or supported foreign currencies.
+  Changes save to the existing browser-local trip store and export with the
+  saved trip; they do not sync across accounts or devices.
+- The projected total sums the greater of planned and recorded expenses for
+  each category. Actual spending is not added twice. The reported remaining
+  amount subtracts projected costs and the emergency reserve.
+- Currency conversion calls the `get_exchange_rate` MCP tool, using [Frankfurter
+  reference rates](https://frankfurter.dev/) with effective date and UTC lookup
+  time. No API key is needed, but network access is required. The MCP subprocess
+  inherits only relevant provider configuration and existing HTTPS proxy/CA
+  settings. Reference rates
+  do not include card or cash exchange fees. Unavailable rates are not guessed.
+  Previous expenses retain their original conversion snapshot.
+
+Existing saved trips without a smart budget snapshot can still be opened; generate
+a new plan to use the new dashboard. Run `node --test tests/test_budget_ui.mjs`
+for the budget arithmetic tests.
+
 ## Website routes
 
 | Route | Function |
@@ -67,7 +100,7 @@ hotel prices are search-time snapshots, not booking guarantees.
 | / | Cinematic 21-photo slideshow, destination suggestions, scroll reveals and quick trip form |
 | /destinations | 18 curated destinations with locally served real photos, searchable categories and counts |
 | /destinations/{slug} | Individual guide and planning links for every catalogue destination |
-| /plan | Structured trip planner with budget and interests |
+| /plan | Structured itinerary and evidence-driven budget dashboard, expenses and reserve |
 | /flights | Flight search |
 | /stays | Accommodation search |
 | /experiences | Local place and research search |
@@ -112,7 +145,9 @@ refinement are preserved.
 - `search_local_places`: attractions, restaurants, parks and museums.
 - `get_driving_route`: authorized OSRM road distance/duration.
 - `create_itinerary`: deterministic day-by-day skeleton.
-- `calculate_trip_budget`: transparent on-trip allowance.
+- `calculate_trip_budget`: legacy transparent on-trip allowance for CLI.
+- `build_smart_trip_budget`: reconcile flight and stay search snapshots with planned costs.
+- `get_exchange_rate`: dated reference currency rate with retrieval timestamp.
 
 ## Project structure
 

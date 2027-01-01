@@ -7,7 +7,8 @@ import hashlib
 import json
 import os
 from dataclasses import asdict
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -17,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from travel_planner.agent import plan_trip
+from travel_planner.budget import build_smart_budget, decimal_number
 from travel_planner.config import Settings
 from travel_planner.itinerary import build_itinerary_cards
 from travel_planner.workspace import (
@@ -37,6 +39,7 @@ for _asset in (
     "index.html",
     "assets/app.js",
     "assets/home-motion.js",
+    "assets/budget.js",
     "assets/styles.css",
     "assets/destinations.json",
     "assets/hero-photos.json",
@@ -91,6 +94,7 @@ class PlanRequest(BaseModel):
     return_date: date
     travelers: int = Field(default=2, ge=1, le=9)
     budget_inr: int = Field(default=80_000, ge=1000, le=10_000_000)
+    reserve_percent: int = Field(default=10, ge=0, le=50)
     interests: str = Field(default="Nature, local food", max_length=250)
     pace: Literal["Balanced", "Relaxed", "Active"] = "Balanced"
     notes: str = Field(default="", max_length=1000)
@@ -111,6 +115,69 @@ class SearchRequest(BaseModel):
 class RefineRequest(BaseModel):
     brief: str = Field(min_length=1, max_length=2500)
     question: str = Field(min_length=1, max_length=600)
+
+
+class CurrencyRequest(BaseModel):
+    amount: Decimal = Field(gt=0, le=1_000_000_000, decimal_places=2)
+    base: str = Field(pattern=r"^[A-Z]{3}$")
+    quote: str = Field(default="INR", pattern=r"^[A-Z]{3}$")
+    rate_date: date | None = None
+
+
+@app.post("/api/budget/convert")
+async def convert_currency(payload: CurrencyRequest):
+    if payload.rate_date and payload.rate_date > date.today():
+        raise HTTPException(422, "Choose a date no later than today.")
+    if payload.base == payload.quote:
+        result = {
+            "base": payload.base,
+            "quote": payload.quote,
+            "rate": "1",
+            "rate_date": str(payload.rate_date or date.today()),
+            "checked_at_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+            "source": "Same-currency conversion",
+        }
+    else:
+        async with provider_slots:
+            evidence = await fetch_evidence(
+                [
+                    Task(
+                        "Currency",
+                        "get_exchange_rate",
+                        {
+                            "base": payload.base,
+                            "quote": payload.quote,
+                            "rate_date": str(payload.rate_date) if payload.rate_date else "",
+                        },
+                    )
+                ]
+            )
+        item = evidence[0] if evidence else {}
+        if item.get("status") != "success":
+            raise HTTPException(
+                503, "Exchange rate unavailable. Retry or record the amount in its known INR value."
+            )
+        result = item.get("result") or {}
+    rate = decimal_number(result.get("rate"))
+    if (
+        rate is None
+        or not 0 < rate <= 1_000_000_000
+        or result.get("base") != payload.base
+        or result.get("quote") != payload.quote
+        or not result.get("rate_date")
+        or not result.get("checked_at_utc")
+    ):
+        raise HTTPException(503, "A valid reference exchange rate could not be retrieved.")
+    converted = (payload.amount * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if converted > Decimal("1000000000000"):
+        raise HTTPException(422, "Converted amount is too large.")
+    return {
+        **result,
+        "original_amount": str(payload.amount),
+        "converted_amount": str(converted),
+        "converted_paise": int(converted * 100) if payload.quote == "INR" else None,
+        "note": "Reference rate, not a card or cash exchange quote; fees may differ.",
+    }
 
 
 @app.get("/api/health")
@@ -144,9 +211,26 @@ async def create_plan(payload: PlanRequest):
                 draft = await synthesize_itinerary(brief, evidence)
             except Exception:
                 draft_error = "AI personalization unavailable. Your complete suggested itinerary is shown instead."
+    budget = next(
+        (
+            item["result"]
+            for item in evidence
+            if item.get("tool") == "build_smart_trip_budget"
+            and item.get("status") == "success"
+            and isinstance(item.get("result"), dict)
+            and item["result"].get("version") == 1
+        ),
+        None,
+    )
+    if budget is None:
+        # Same deterministic forecast remains usable even if the MCP session failed.
+        budget = build_smart_budget(
+            brief.budget_inr, brief.reserve_percent, brief.days, brief.travelers, evidence
+        )
     return {
         "brief": asdict(brief),
         "evidence": evidence,
+        "budget": budget,
         "draft": draft,
         "draft_error": draft_error,
         "partial": any(

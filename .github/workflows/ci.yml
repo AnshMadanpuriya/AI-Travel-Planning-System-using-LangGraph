@@ -30,7 +30,10 @@ jobs:
       - name: Syntax check
         run: uv run --locked python -m compileall -q main.py frontend.py web_app.py mcp_server.py src tools tests
       - name: JavaScript syntax check
-        run: node --check web/assets/app.js
+        run: |
+          node --check web/assets/app.js
+          node --check web/assets/budget.js
+          node --test tests/test_budget_ui.mjs
       - name: Unit tests
         run: uv run --locked pytest -q
       - name: Format check

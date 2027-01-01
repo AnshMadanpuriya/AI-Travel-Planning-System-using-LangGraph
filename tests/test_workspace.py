@@ -33,7 +33,9 @@ def test_trip_router_has_reversed_return_and_exact_dates():
         by_agent["Stays"].arguments["check_out_date"]
         == by_agent["Return"].arguments["departure_date"]
     )
-    assert by_agent["Budget"].arguments["daily_budget_per_person_inr"] == 5200
+    assert by_agent["Budget"].tool == "build_smart_trip_budget"
+    assert by_agent["Budget"].arguments["budget_inr"] == 80_000
+    assert by_agent["Budget"].arguments["reserve_percent"] == 10
     assert "Route" not in by_agent
     assert trip_tasks(brief(include_route=True))[-1].tool == "get_driving_route"
 

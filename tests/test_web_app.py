@@ -63,7 +63,14 @@ def test_frontend_assets_have_build_version_and_revalidation():
     assert f"/assets/app.js?v={web_app.ASSET_VERSION}" in response.text
     assert f"/assets/styles.css?v={web_app.ASSET_VERSION}" in response.text
     assert "__ASSET_VERSION__" not in response.text
-    for name in ("app.js", "home-motion.js", "styles.css", "destinations.json", "hero-photos.json"):
+    for name in (
+        "app.js",
+        "home-motion.js",
+        "budget.js",
+        "styles.css",
+        "destinations.json",
+        "hero-photos.json",
+    ):
         asset = client.get(f"/assets/{name}?v={web_app.ASSET_VERSION}")
         assert asset.status_code == 200
         assert "no-cache" in asset.headers["cache-control"]
@@ -175,6 +182,9 @@ def test_trip_planner_routes_and_partial_data(monkeypatch):
     assert result.status_code == 200
     data = result.json()
     assert data["partial"]
+    assert data["budget"]["target_paise"] == 8_000_000
+    assert data["budget"]["reserve_paise"] == 800_000
+    assert data["budget"]["missing_searches"] == ["outbound", "return", "stays"]
     assert len(data["evidence"]) == 9
     outbound = next(item for item in data["evidence"] if item["agent"] == "Outbound")
     inbound = next(item for item in data["evidence"] if item["agent"] == "Return")

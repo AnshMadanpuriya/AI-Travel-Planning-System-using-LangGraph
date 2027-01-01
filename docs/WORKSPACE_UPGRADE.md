@@ -66,3 +66,18 @@ deployment is configured.
 - Durable database, access control, consent, trip revision history.
 - Structured AI itinerary schema with evidence IDs and rich plan editing.
 - Provider-specific retries / caching, deployment, observability.
+
+
+## Smart budget reconciliation
+
+The budget node is now a downstream LangGraph node. It waits for all parallel
+searches, passes only relevant normalized flight and hotel evidence to
+`build_smart_trip_budget` through MCP, and returns a versioned budget snapshot.
+Uncertain group tickets and nightly-rate extrapolations are explicitly estimates;
+unavailable provider prices remain editable allowances. All INR arithmetic is
+integer paise. The budget workspace compares planned, actual and projected costs
+and protects a configurable emergency reserve. User changes and reference-rate
+expense snapshots remain browser-local with the existing saved trip format.
+`POST /api/budget/convert` accesses the `get_exchange_rate` MCP tool for foreign
+currencies; identity conversions need no external request. Effective dates and
+retrieval timestamps are retained, and errors do not create fabricated rates.
