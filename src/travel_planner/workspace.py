@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import operator
-import os
 import time
 from dataclasses import asdict, dataclass
 from datetime import date
@@ -16,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 from .agent import _extract_tool_result
 from .config import Settings, provider_transport
 from .itinerary import synthesize_itinerary as synthesize_itinerary
+from .map_routes import road_search_available
 
 
 @dataclass(frozen=True)
@@ -251,7 +251,7 @@ async def fetch_evidence(tasks: list[Task]) -> list[dict]:
     for task in tasks:
         key = (
             "OSRM_BASE_URL"
-            if task.tool == "get_driving_route" and not os.getenv("OSRM_BASE_URL")
+            if task.tool == "get_driving_route" and not road_search_available()
             else "SERPAPI_API_KEY"
             if task.tool in {"search_flights", "search_hotels", "search_local_places"}
             and not settings.serpapi_api_key
@@ -270,7 +270,7 @@ async def fetch_evidence(tasks: list[Task]) -> list[dict]:
                         "error": f"{key} is not configured.",
                         "resolution": f"Set {key} in the server .env and restart."
                         if key != "OSRM_BASE_URL"
-                        else "Optional driving feature. Configure a permitted OSRM endpoint only if road routing is needed.",
+                        else "Configure an authorized OSRM endpoint or an existing SerpApi key for driving search.",
                     },
                 }
             )

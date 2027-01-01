@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -13,8 +14,13 @@ from dotenv import load_dotenv
 from fastmcp import FastMCP
 
 from travel_planner.budget import build_smart_budget, decimal_number
-from travel_planner.map_planner import weekly_hours
-from travel_planner.map_routes import itinerary_route_data, route_matrix_data
+from travel_planner.map_planner import coordinates, weekly_hours
+from travel_planner.map_routes import (
+    itinerary_route_data,
+    osrm_request_url,
+    route_matrix_data,
+    serpapi_road_available,
+)
 
 load_dotenv()
 
@@ -52,8 +58,8 @@ def _safe_error(service: str, error: Exception) -> dict[str, str]:
     return {"error": f"{service} failed unexpectedly."}
 
 
-def _get_json(url: str, *, params: dict[str, Any]) -> dict[str, Any]:
-    response = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
+def _get_json(url: str, *, params: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
+    response = requests.get(url, params=params, timeout=timeout or REQUEST_TIMEOUT)
     response.raise_for_status()
     return response.json()
 
@@ -715,55 +721,288 @@ def get_exchange_rate(base: str, quote: str, rate_date: str = "") -> dict[str, A
     return exchange_rate_data(base, quote, rate_date)
 
 
+class RoadRouteProblem(ValueError):
+    """A user-safe routing error, independent of provider response text."""
+
+    def __init__(self, code: str, message: str, resolution: str):
+        super().__init__(message)
+        self.code = code
+        self.resolution = resolution
+
+
 def _geocode_city(city: str) -> dict[str, Any]:
-    if not city.strip() or len(city) > 120:
-        raise ValueError("Enter a valid city name.")
+    # Open-Meteo searches place names rather than free-form addresses.
+    parts = [part.strip() for part in city.split(",") if part.strip()]
+    if not parts:
+        raise RoadRouteProblem(
+            "city_not_found", "City could not be located.", "Enter a city and country."
+        )
     data = _get_json(
-        OPEN_METEO_GEOCODING_URL,
-        params={"name": city, "count": 1, "language": "en", "format": "json"},
+        os.getenv("OPEN_METEO_GEOCODING_URL", "").strip() or OPEN_METEO_GEOCODING_URL,
+        params={
+            "name": parts[0],
+            "count": 10 if len(parts) > 1 else 1,
+            "language": "en",
+            "format": "json",
+        },
+        timeout=min(REQUEST_TIMEOUT, 4),
     )
-    results = data.get("results", [])
-    if not results:
-        raise ValueError("City could not be located.")
-    location = results[0]
+    for location in data.get("results") or []:
+        if not isinstance(location, dict):
+            continue
+        point = coordinates(location)
+        region = " ".join(
+            str(location.get(key) or "").casefold()
+            for key in ("country", "country_code", "admin1", "admin2", "admin3", "admin4")
+        )
+        if point and all(qualifier.casefold() in region for qualifier in parts[1:]):
+            return {
+                "name": str(location.get("name") or parts[0])[:120],
+                "country": str(location.get("country") or "")[:120],
+                **point,
+            }
+    raise RoadRouteProblem(
+        "city_not_found",
+        "A city could not be located.",
+        "Check both city names; include the country for ambiguous locations.",
+    )
+
+
+def _road_metrics(route: dict) -> dict[str, Any] | None:
+    if not isinstance(route, dict):
+        return None
+    distance, duration = route.get("distance"), route.get("duration")
+    # Both providers expose meters and seconds. Reject strings, NaN, and
+    # placeholders instead of inventing or guessing a road estimate.
+    if any(
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value <= 0
+        for value in (distance, duration)
+    ):
+        return None
     return {
-        "name": location.get("name"),
-        "country": location.get("country"),
-        "latitude": location["latitude"],
-        "longitude": location["longitude"],
+        "distance_km": round(distance / 1000, 1),
+        "duration_minutes": max(1, round(duration / 60)),
     }
 
 
-def driving_route_data(origin: str, destination: str) -> dict[str, Any]:
-    """Use explicitly configured OSRM infrastructure, never an implicit demo service."""
+def _osrm_city_route(origin: str, destination: str) -> dict[str, Any]:
+    # Validate endpoint configuration before making any network requests.
     try:
-        base = os.getenv("OSRM_BASE_URL", "").strip().rstrip("/")
-        if not base:
-            raise ValueError("OSRM_BASE_URL is not configured; road routing is unavailable.")
-        if origin.strip().casefold() == destination.strip().casefold():
-            raise ValueError("Choose two different cities.")
-        start, end = _geocode_city(origin), _geocode_city(destination)
-        coordinates = ";".join(
-            f"{point['longitude']},{point['latitude']}" for point in (start, end)
+        osrm_request_url("driving", "route", [])
+    except ValueError as error:
+        raise RoadRouteProblem(
+            "invalid_osrm_endpoint",
+            "The OSRM service address or driving profile is invalid.",
+            "Configure the authorized OSRM server base URL, or use SerpApi for road estimates.",
+        ) from error
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(_geocode_city, origin)
+            second = executor.submit(_geocode_city, destination)
+            start, end = first.result(), second.result()
+    except requests.RequestException as error:
+        raise RoadRouteProblem(
+            "geocoding_unavailable",
+            "The city lookup provider is unavailable.",
+            "Check the server connection and spelling, or try the alternate route provider.",
+        ) from error
+    if coordinates(start) == coordinates(end):
+        raise RoadRouteProblem(
+            "same_location",
+            "Both city names resolved to the same location.",
+            "Enter different, more specific city names.",
         )
-        data = _get_json(
-            f"{base}/route/v1/driving/{coordinates}",
-            params={"overview": "false", "steps": "false"},
+    data = _get_json(
+        osrm_request_url("driving", "route", [start, end]),
+        params={"overview": "false", "steps": "false", "alternatives": "true"},
+        timeout=min(REQUEST_TIMEOUT, 5),
+    )
+    if data.get("code") in {"NoRoute", "NoSegment"}:
+        raise RoadRouteProblem(
+            "no_connected_route",
+            "No connected driving route was returned.",
+            "Check city names and whether the provider covers both places.",
         )
-        if data.get("code") != "Ok" or not data.get("routes"):
-            raise ValueError("No road route was returned between these cities.")
-        route = data["routes"][0]
+    routes = data.get("routes")
+    options = (
+        [metrics for route in routes if (metrics := _road_metrics(route))]
+        if (data.get("code") == "Ok" and isinstance(routes, list))
+        else []
+    )
+    if not options:
+        raise RoadRouteProblem(
+            "invalid_route_response",
+            "OSRM did not return a verified road distance and duration.",
+            "Try another route or check the routing server's graph coverage.",
+        )
+    return {
+        "source": "OSRM / OpenStreetMap contributors",
+        "checked_at_utc": _utc_now(),
+        "origin": start,
+        "destination": end,
+        **options[0],
+        "alternatives": options[1:3],
+        "verification_note": "Modelled road route, not live traffic or a guaranteed travel time.",
+    }
+
+
+def _serpapi_city_route(origin: str, destination: str) -> dict[str, Any]:
+    """One authorized Directions request, using the existing SerpApi account."""
+    data = _get_json(
+        SERPAPI_URL,
+        params={
+            "engine": "google_maps_directions",
+            "start_addr": origin,
+            "end_addr": destination,
+            "travel_mode": 0,
+            "distance_unit": 0,
+            "hl": "en",
+            "api_key": os.environ["SERPAPI_API_KEY"].strip(),
+        },
+        timeout=min(REQUEST_TIMEOUT, 8),
+    )
+    if not isinstance(data, dict) or data.get("error"):
+        raise RoadRouteProblem(
+            "directions_search_failed",
+            "Google Maps Directions did not complete the search.",
+            "Check SerpApi Directions access, quota, and city names.",
+        )
+    options = []
+    directions = data.get("directions")
+    for direction in directions if isinstance(directions, list) else []:
+        if (
+            not isinstance(direction, dict)
+            or str(direction.get("travel_mode", "")).casefold() != "driving"
+        ):
+            continue
+        metrics = _road_metrics(direction)
+        if not metrics:
+            continue
+        via = direction.get("via")
+        if isinstance(via, str) and via.strip():
+            metrics["via"] = via.strip()[:180]
+        options.append(metrics)
+        if len(options) == 3:
+            break
+    if not options:
+        raise RoadRouteProblem(
+            "no_driving_result",
+            "Google Maps did not return a verified driving route.",
+            "Check whether the places are connected by road; try more specific cities.",
+        )
+    places = data.get("places_info")
+
+    def place(index, requested):
+        result = places[index] if isinstance(places, list) and len(places) == 2 else None
+        if not isinstance(result, dict):
+            return {"name": requested}
+        address = result.get("address")
         return {
-            "source": "OSRM / OpenStreetMap contributors",
-            "checked_at_utc": _utc_now(),
-            "origin": start,
-            "destination": end,
-            "distance_km": round(route["distance"] / 1000, 1),
-            "duration_minutes": round(route["duration"] / 60),
-            "verification_note": "Modelled road route, not live traffic or a guaranteed travel time.",
+            "name": address.strip()[:180]
+            if isinstance(address, str) and address.strip()
+            else requested,
+            **(coordinates(result.get("gps_coordinates")) or {}),
         }
-    except Exception as error:
-        return _safe_error("Road routing", error)
+
+    return {
+        "source": "Google Maps Directions via SerpApi",
+        "checked_at_utc": _utc_now(),
+        "origin": place(0, origin),
+        "destination": place(1, destination),
+        **options[0],
+        "alternatives": options[1:],
+        "verification_note": "Provider search-time driving estimate. Traffic, closures and conditions can change.",
+    }
+
+
+def _routing_problem(provider: str, error: Exception) -> RoadRouteProblem:
+    if isinstance(error, RoadRouteProblem):
+        return error
+    if isinstance(error, requests.HTTPError) and error.response is not None:
+        status = error.response.status_code
+        if status == 404 and provider == "OSRM":
+            return RoadRouteProblem(
+                "osrm_http_404",
+                "The OSRM server could not find its route endpoint (HTTP 404).",
+                "Check the authorized OSRM service URL and reverse-proxy path; use the service base, not a website URL.",
+            )
+        if status in (401, 403, 429):
+            return RoadRouteProblem(
+                f"http_{status}",
+                f"{provider} rejected the search (HTTP {status}).",
+                "Check provider authorization or quota and try again.",
+            )
+        return RoadRouteProblem(
+            f"http_{status}",
+            f"{provider} returned HTTP {status}.",
+            "Check the routing provider's availability and configuration.",
+        )
+    if isinstance(error, requests.RequestException):
+        return RoadRouteProblem(
+            "provider_unreachable",
+            f"{provider} could not be reached.",
+            "Check the server connection and retry.",
+        )
+    return RoadRouteProblem(
+        "invalid_response",
+        f"{provider} did not return usable route data.",
+        "Check city names or the provider configuration and retry.",
+    )
+
+
+def driving_route_data(origin: str, destination: str) -> dict[str, Any]:
+    """Real city route metrics from authorized OSRM or configured Directions."""
+    origin, destination = origin.strip(), destination.strip()
+    if not origin or not destination or max(len(origin), len(destination)) > 120:
+        return {
+            "error": "Enter valid origin and destination cities.",
+            "resolution": "Use city names up to 120 characters.",
+        }
+    if origin.casefold() == destination.casefold():
+        return {"error": "Choose two different cities."}
+    attempts: list[dict[str, str]] = []
+    problem = None
+    providers = []
+    if os.getenv("OSRM_BASE_URL", "").strip():
+        providers.append(("OSRM", _osrm_city_route))
+    if serpapi_road_available():
+        providers.append(("Google Maps Directions", _serpapi_city_route))
+    for provider, search in providers:
+        try:
+            result = search(origin, destination)
+            if attempts:
+                result["provider_notice"] = (
+                    "Primary routing provider unavailable; alternate verified route shown."
+                )
+                result["provider_attempts"] = attempts
+            return result
+        except (
+            requests.RequestException,
+            ValueError,
+            KeyError,
+            TypeError,
+            OverflowError,
+            AttributeError,
+        ) as error:
+            problem = _routing_problem(provider, error)
+            attempts.append({"provider": provider, "code": problem.code, "message": str(problem)})
+    if problem:
+        return {
+            "error": " ".join(attempt["message"] for attempt in attempts),
+            "error_code": problem.code,
+            "resolution": problem.resolution
+            if len(attempts) == 1
+            else problem.resolution + " An authorized OSRM endpoint can also be used.",
+            "provider_attempts": attempts,
+        }
+    return {
+        "error": "Neither OSRM_BASE_URL nor SerpApi driving search is configured.",
+        "error_code": "not_configured",
+        "resolution": "Configure an authorized OSRM server or your existing SerpApi key to search real driving routes.",
+    }
 
 
 def local_places_data(destination: str, category: str) -> dict[str, Any]:

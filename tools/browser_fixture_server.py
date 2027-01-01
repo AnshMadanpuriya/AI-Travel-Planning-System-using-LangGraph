@@ -37,12 +37,26 @@ async def fake_fetch(tasks):
                 "forecast": [],
                 "forecast_scope": "current_only",
             }
+        elif t.tool == "get_driving_route":
+            if t.arguments.get("destination") == "Unavailable City":
+                result = {"error": "The OSRM server could not find its route endpoint (HTTP 404)."}
+            else:
+                result = {
+                    "source": "Smoke fixture",
+                    "checked_at_utc": "2027-01-01T12:00:00+00:00",
+                    "origin": {"name": t.arguments.get("origin")},
+                    "destination": {"name": t.arguments.get("destination")},
+                    "distance_km": 123.4,
+                    "duration_minutes": 120,
+                    "alternatives": [{"distance_km": 130.1, "duration_minutes": 135}],
+                    "provider_notice": "Primary routing provider unavailable; alternate verified route shown.",
+                }
         out.append(
             {
                 "agent": t.agent,
                 "tool": t.tool,
                 "arguments": t.arguments,
-                "status": "success",
+                "status": "error" if "error" in result else "success",
                 "result": result,
                 "elapsed_seconds": 0.1,
             }

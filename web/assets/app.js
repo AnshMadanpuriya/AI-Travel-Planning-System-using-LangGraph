@@ -181,7 +181,7 @@ function planPage(){
  const form=main.querySelector('#plan-form'),result=main.querySelector('#results');
  const update=()=>{const f=new FormData(form);main.querySelector('#summary-destination').textContent=f.get('destination')||'Your next journey';const days=Math.round((Date.parse(f.get('return_date'))-Date.parse(f.get('departure')))/86400000)+1;main.querySelector('#summary-days').textContent=Number.isFinite(days)&&days>0?days+' days':'—';main.querySelector('#summary-travelers').textContent=f.get('travelers');main.querySelector('#summary-budget').textContent=textMoney(Number(f.get('budget_inr')))};
  form.addEventListener('input',update);update();
- api('/api/health').then(s=>{main.querySelector('#ai-draft').disabled=!s.providers.groq;main.querySelector('#ai-draft').checked=s.providers.groq;form.elements.include_route.disabled=!s.providers.osrm;main.querySelector('#route-status').textContent=s.providers.osrm?'Road routing is available; enable only for a driving trip.':'Driving routes are currently unavailable. You can still plan your trip.';main.querySelector('#ai-status').textContent=s.providers.groq?'AI personalization enabled; complete day cards are always available.':'AI personalization is currently unavailable. You can still create an itinerary.'}).catch(()=>{main.querySelector('#ai-status').textContent='Personalization availability could not be checked.';main.querySelector('#route-status').textContent='Driving route availability could not be checked.'});
+ api('/api/health').then(s=>{main.querySelector('#ai-draft').disabled=!s.providers.groq;main.querySelector('#ai-draft').checked=s.providers.groq;form.elements.include_route.disabled=!(s.providers.road_routes??s.providers.osrm);main.querySelector('#route-status').textContent=(s.providers.road_routes??s.providers.osrm)?'Road routing is available; enable only for a driving trip.':'Driving routes are currently unavailable. You can still plan your trip.';main.querySelector('#ai-status').textContent=s.providers.groq?'AI personalization enabled; complete day cards are always available.':'AI personalization is currently unavailable. You can still create an itinerary.'}).catch(()=>{main.querySelector('#ai-status').textContent='Personalization availability could not be checked.';main.querySelector('#route-status').textContent='Driving route availability could not be checked.'});
  form.addEventListener('submit',async e=>{
   e.preventDefault();const f=new FormData(form),btn=form.querySelector('button[type=submit]');const body={origin:f.get('origin'),destination:f.get('destination'),departure:f.get('departure'),return_date:f.get('return_date'),travelers:Number(f.get('travelers')),budget_inr:Number(f.get('budget_inr')),reserve_percent:Number(f.get('reserve_percent')),interests:f.getAll('interests').join(', ')||'Sightseeing',pace:f.get('pace'),notes:f.get('notes'),include_route:f.has('include_route'),ai_draft:f.has('ai_draft')};
   btn.disabled=true;loading(result,'Checking your travel options…');result.scrollIntoView({behavior:'smooth',block:'start'});
@@ -199,12 +199,29 @@ function searchPage(kind){
  if(kind==='experiences')fields+=selectField('Category','category',['attractions','restaurants','parks','museums'],'attractions');
  main.innerHTML='<div class="wrap">'+pageHead(title,description)+'<div class="panel tool-search"><span class="tool-icon">'+icon+'</span><form id="search-form" class="form-grid">'+fields+'<button type="submit" class="btn full">Search live data ↗</button></form></div><section id="results" class="result-area" aria-live="polite"></section></div>';
  const form=main.querySelector('#search-form'),result=main.querySelector('#results');
- if(kind==='routes'){const btn=form.querySelector('button');btn.disabled=true;api('/api/health').then(s=>{btn.disabled=!s.providers.osrm;if(!s.providers.osrm)result.innerHTML='<div class="notice"><strong>Driving routes are currently unavailable</strong><p>You can still search flights, stays and other travel options.</p></div>'}).catch(()=>error(result,'Could not check driving route availability.'));}
+ if(kind==='routes'){const btn=form.querySelector('button');btn.textContent='Find driving routes ↗';api('/api/health').then(s=>{if(!(s.providers.road_routes??s.providers.osrm)&&!result.innerHTML)result.innerHTML='<div class="notice"><strong>Live route provider not configured yet</strong><p>You can still enter two cities and open external map directions.</p></div>'}).catch(()=>{});}
  form.addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(form),body=Object.fromEntries(f.entries()),btn=form.querySelector('button');if(body.travelers)body.travelers=Number(body.travelers);if(body.max_price)body.max_price=Number(body.max_price);btn.disabled=true;loading(result,'Searching travel options…');try{const data=await api('/api/search/'+kind,body);result.innerHTML='<h2>Search results</h2>'+data.evidence.map(renderAgent).join('');result.scrollIntoView({behavior:'smooth',block:'start'})}catch(err){error(result,err.message)}finally{btn.disabled=false}});
 }
 function source(data){return data.source?'<p class="source">'+esc(data.source)+' · Checked '+esc(data.checked_at_utc||'at search time')+'</p>':''}
 function safeAnchor(url,label){const good=sourceLink(url);return good?'<a href="'+esc(good)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' ↗</a>':''}
 function mapLink(lat,lon){return (typeof lat==='number'&&typeof lon==='number'&&Math.abs(lat)<=90&&Math.abs(lon)<=180)?safeAnchor('https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=14/'+lat+'/'+lon,'View on map'):''}
+function drivingDuration(minutes){
+ if(typeof minutes!=='number'||!Number.isFinite(minutes)||minutes<0)return '—';
+ const rounded=Math.round(minutes),hours=Math.floor(rounded/60),rest=rounded%60;
+ return hours?hours+' h'+(rest?' '+rest+' min':''):rest+' min';
+}
+function routeDirectionsLink(origin,destination){
+ if(typeof origin!=='string'||typeof destination!=='string'||!origin.trim()||!destination.trim())return '';
+ const query=new URLSearchParams({api:'1',origin,destination,travelmode:'driving'});
+ return safeAnchor('https://www.google.com/maps/dir/?'+query,'Open driving directions');
+}
+function renderDrivingRoute(d,item){
+ const origin=d.origin?.name||item.arguments?.origin,destination=d.destination?.name||item.arguments?.destination;
+ const distance=typeof d.distance_km==='number'&&Number.isFinite(d.distance_km)?new Intl.NumberFormat('en-IN',{maximumFractionDigits:1}).format(d.distance_km)+' km':'—';
+ const alternatives=Array.isArray(d.alternatives)?d.alternatives.filter(r=>r&&typeof r.distance_km==='number'&&Number.isFinite(r.distance_km)&&typeof r.duration_minutes==='number').slice(0,2):[];
+ const maps=[mapLink(d.origin?.latitude,d.origin?.longitude),mapLink(d.destination?.latitude,d.destination?.longitude)];
+ return '<article class="studio-road-route"><div class="studio-road-head"><div><span class="studio-road-label">Driving route</span><h3>'+esc(origin)+' → '+esc(destination)+'</h3>'+(d.via?'<p>Via '+esc(d.via)+'</p>':'')+'</div>'+routeDirectionsLink(origin,destination)+'</div><div class="studio-road-metrics"><div><small>Road distance</small><strong>'+esc(distance)+'</strong></div><div><small>Estimated drive</small><strong>'+esc(drivingDuration(d.duration_minutes))+'</strong></div></div>'+(d.provider_notice?'<p class="studio-road-note">'+esc(d.provider_notice)+'</p>':'')+(maps.some(Boolean)?'<div class="studio-road-links">'+(maps[0]?'<span>Origin: '+maps[0]+'</span>':'')+(maps[1]?'<span>Destination: '+maps[1]+'</span>':'')+'</div>':'')+(alternatives.length?'<div class="studio-road-alternatives"><h4>Other returned routes</h4>'+alternatives.map((r,i)=>'<div><span>'+esc(r.via||'Alternative '+(i+1))+'</span><strong>'+esc(r.distance_km)+' km · '+esc(drivingDuration(r.duration_minutes))+'</strong></div>').join('')+'</div>':'')+'</article>';
+}
 function weatherName(code){
  const labels={0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Rime fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Light showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Snow showers',95:'Thunderstorm',96:'Thunderstorm with hail',99:'Thunderstorm with hail'};
  return labels[code]||'Conditions not reported';
@@ -218,7 +235,7 @@ function renderWeather(d){
 }
 function renderAgent(item){
  const d=item.result||{};let html='<h3 class="agent-header">'+esc(item.agent)+'</h3>';
- if(item.status!=='success')return html+providerIssue(item);
+ if(item.status!=='success')return html+providerIssue(item)+(item.tool==='get_driving_route'?'<div class="studio-road-external">'+routeDirectionsLink(item.arguments?.origin,item.arguments?.destination)+'<small>Opens an external map; no distance or duration has been verified here.</small></div>':'');
  html+=source(d);
  const card=(content)=>'<div class="result-card">'+content+'</div>';
  const note=d.verification_note||d.note;
@@ -234,7 +251,7 @@ function renderAgent(item){
  case 'get_weather_forecast':
   html+=renderWeather(d);break;
  case 'get_driving_route':
-  html+=card('<h3>'+esc(d.origin?.name)+' → '+esc(d.destination?.name)+'</h3><div class="metrics"><div class="metric"><small>Distance</small><strong>'+esc(d.distance_km)+' km</strong></div><div class="metric"><small>Estimated drive</small><strong>'+esc(d.duration_minutes)+' min</strong></div></div><p>Origin: '+mapLink(d.origin?.latitude,d.origin?.longitude)+' · Destination: '+mapLink(d.destination?.latitude,d.destination?.longitude)+'</p>');break;
+  html+=renderDrivingRoute(d,item);break;
  case 'create_itinerary':
   html+='<p class="muted">Planning skeleton; verify exact locations and timings.</p>'+(d.itinerary||[]).map(day=>'<details class="itinerary-day" '+(day.day===1?'open':'')+'><summary>Day '+esc(day.day)+' · '+esc(day.theme)+'</summary><p><strong>Morning:</strong> '+esc(day.morning)+'</p><p><strong>Afternoon:</strong> '+esc(day.afternoon)+'</p><p><strong>Evening:</strong> '+esc(day.evening)+'</p></details>').join('');break;
  case 'calculate_trip_budget':{
@@ -253,6 +270,7 @@ function resolutionFor(item){
  if(/429|quota|rate.limit/.test(msg))return 'Check provider quota or retry after the rate limit resets.';
  if(/forecast|16.day|date range/.test(msg)&&item.agent==='Weather')return 'Try again closer to the trip dates; forecasts are limited to the provider horizon.';
  if(/timed out|timeout/.test(msg))return 'Retry later or check the server connection to the provider.';
+ if(item.tool==='get_driving_route'&&/404/.test(msg))return 'Check the authorized routing server address. A copied route path or an unsupported endpoint may cause HTTP 404.';
  if(/osrm/.test(msg))return 'Check the authorized OSRM endpoint, or leave road routing turned off.';
  return 'Check the server logs and provider configuration, then retry this search.';
 }

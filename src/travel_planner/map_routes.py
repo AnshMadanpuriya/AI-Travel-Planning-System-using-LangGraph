@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 import requests
@@ -20,6 +22,92 @@ MODE_ENV = {
 
 def route_modes():
     return {mode: bool(os.getenv(key, "").strip()) for mode, key in MODE_ENV.items()}
+
+
+def serpapi_road_available() -> bool:
+    """Use the existing, explicitly configured account only, with an opt-out."""
+    key = os.getenv("SERPAPI_API_KEY", "").strip()
+    return bool(key and not key.startswith("your_")) and os.getenv(
+        "SERPAPI_ROAD_FALLBACK", "1"
+    ).strip().lower() not in {"0", "false", "no", "off"}
+
+
+def road_search_available() -> bool:
+    """City-to-city search can return metrics without map geometry."""
+    return route_modes()["driving"] or serpapi_road_available()
+
+
+def osrm_request_url(mode: str, service: str, points: list[dict]) -> str:
+    """Accept either an OSRM service root or a copied v1 route/table endpoint.
+
+    Preserve a deployment's path prefix and explicitly supplied profile. Never
+    guess or switch to an unrelated public router; discard known routing options from copied endpoints; reject URL credentials.
+    """
+    raw = os.getenv(MODE_ENV[mode], "").strip().rstrip("/")
+    if not raw:
+        raise ValueError("OSRM is not configured.")
+    try:
+        parsed = urlsplit(raw)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.fragment
+        ):
+            raise ValueError
+        _ = parsed.port
+    except ValueError as error:
+        raise ValueError(
+            "Use an HTTP(S) OSRM service URL without credentials or a fragment."
+        ) from error
+    path = parsed.path.rstrip("/")
+    profile = "driving" if mode == "driving" else "foot"
+    match = re.search(r"/(?:route|table)/v1(?:/([A-Za-z0-9_-]+)(?:/.*)?)?$", path)
+    allowed_options = {
+        "overview",
+        "steps",
+        "alternatives",
+        "geometries",
+        "annotations",
+        "continue_straight",
+        "exclude",
+        "radiuses",
+        "bearings",
+        "approaches",
+        "generate_hints",
+        "skip_waypoints",
+        "snapping",
+        "hints",
+        "destinations",
+        "sources",
+        "fallback_speed",
+        "fallback_coordinate",
+        "scale_factor",
+    }
+    if parsed.query and (
+        not match
+        or any(
+            key not in allowed_options for key, _ in parse_qsl(parsed.query, keep_blank_values=True)
+        )
+    ):
+        raise ValueError(
+            "Use the OSRM service base without authentication or unknown query parameters."
+        )
+    if match:
+        path = path[: match.start()]
+        if match.group(1):
+            profile = match.group(1)
+    # Reject an explicit wrong-mode profile, even with a misconfigured graph.
+    if (mode == "driving" and profile in {"foot", "walking", "bike", "cycling"}) or (
+        mode == "walking" and profile in {"car", "driving", "bike", "cycling"}
+    ):
+        raise ValueError("The OSRM profile does not match the requested travel mode.")
+    base = urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+    coords = ";".join(f"{p['longitude']:.6f},{p['latitude']:.6f}" for p in points)
+    if service not in {"route", "table"}:
+        raise ValueError("Unsupported OSRM service.")
+    return f"{base}/{service}/v1/{profile}/{coords}"
 
 
 def _number(value):
@@ -48,12 +136,9 @@ def _geometry(raw):
 
 
 def _osrm(points, mode, timeout):
-    base = os.environ[MODE_ENV[mode]].strip().rstrip("/")
-    # The routing profile is determined by the deployed OSRM graph (car vs foot).
-    profile = "driving" if mode == "driving" else "foot"
-    coords = ";".join(f"{p['longitude']:.6f},{p['latitude']:.6f}" for p in points)
+    # The routing profile is determined by the deployed graph (car vs foot).
     response = requests.get(
-        f"{base}/route/v1/{profile}/{coords}",
+        osrm_request_url(mode, "route", points),
         params={"overview": "simplified", "geometries": "geojson", "steps": "false"},
         timeout=timeout,
     )
@@ -207,11 +292,8 @@ def route_matrix_data(mode, points, timeout=8):
         normalized = [coordinates(p) for p in points]
         if any(p is None for p in normalized):
             return {"error": "Invalid matrix point."}
-        base = os.environ[MODE_ENV[mode]].strip().rstrip("/")
-        profile = "driving" if mode == "driving" else "foot"
-        coords = ";".join(f"{p['longitude']:.6f},{p['latitude']:.6f}" for p in normalized)
         response = requests.get(
-            f"{base}/table/v1/{profile}/{coords}",
+            osrm_request_url(mode, "table", normalized),
             params={"annotations": "duration"},
             timeout=timeout,
         )

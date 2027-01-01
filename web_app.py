@@ -24,7 +24,7 @@ from travel_planner.budget import build_smart_budget, decimal_number
 from travel_planner.config import Settings
 from travel_planner.itinerary import available_places, build_itinerary_cards
 from travel_planner.map_planner import map_plan, matrix_points
-from travel_planner.map_routes import route_modes
+from travel_planner.map_routes import road_search_available, route_modes
 from travel_planner.studio import router as studio_router
 from travel_planner.workspace import (
     Task,
@@ -264,7 +264,8 @@ async def health():
             "serpapi": bool(settings.serpapi_api_key),
             "tavily": bool(settings.tavily_api_key),
             "weather": True,
-            "osrm": bool(os.getenv("OSRM_BASE_URL")),
+            "osrm": route_modes()["driving"],
+            "road_routes": road_search_available(),
         },
         "note": "Configuration only, not a provider connectivity check.",
     }

@@ -80,6 +80,7 @@ def provider_transport(settings: Settings) -> PythonStdioTransport:
     """
     provider_keys = {
         "SERPAPI_API_KEY",
+        "SERPAPI_ROAD_FALLBACK",
         "TAVILY_API_KEY",
         "OSRM_BASE_URL",
         "OSRM_WALK_BASE_URL",

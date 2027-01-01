@@ -87,18 +87,24 @@ def test_graph_through_real_mcp_transport():
 
 def test_route_requires_config(monkeypatch):
     monkeypatch.delenv("OSRM_BASE_URL", raising=False)
-    assert "not configured" in mcp_server.driving_route_data("Indore", "Goa")["error"]
+    monkeypatch.delenv("SERPAPI_API_KEY", raising=False)
+    assert mcp_server.driving_route_data("Indore", "Goa")["error_code"] == "not_configured"
 
 
 def test_route_normalizes_provider_response(monkeypatch):
     monkeypatch.setenv("OSRM_BASE_URL", "https://routing.example.test")
     monkeypatch.setattr(
-        mcp_server, "_geocode_city", lambda city: {"name": city, "latitude": 22, "longitude": 75}
+        mcp_server,
+        "_geocode_city",
+        lambda city: {"name": city, "latitude": 22 if city == "Indore" else 23, "longitude": 75},
     )
     monkeypatch.setattr(
         mcp_server,
         "_get_json",
-        lambda url, params: {"code": "Ok", "routes": [{"distance": 123400, "duration": 7200}]},
+        lambda url, params, **kwargs: {
+            "code": "Ok",
+            "routes": [{"distance": 123400, "duration": 7200}],
+        },
     )
     result = mcp_server.driving_route_data("Indore", "Bhopal")
     assert result["distance_km"] == 123.4

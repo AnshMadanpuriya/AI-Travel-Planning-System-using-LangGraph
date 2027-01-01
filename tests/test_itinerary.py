@@ -105,6 +105,7 @@ def test_truncated_response_retains_full_schedule(monkeypatch):
 
 def test_missing_optional_route_skipped_without_mcp(monkeypatch):
     monkeypatch.delenv("OSRM_BASE_URL", raising=False)
+    monkeypatch.delenv("SERPAPI_API_KEY", raising=False)
     result = asyncio.run(fetch_evidence([Task("Route", "get_driving_route", {})]))
     assert result[0]["status"] == "skipped"
     assert result[0]["optional"]

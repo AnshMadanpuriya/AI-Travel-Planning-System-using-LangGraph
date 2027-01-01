@@ -35,10 +35,34 @@ LLM key. To enable live provider results, fill in `.env` with your own credentia
 | Setting | Purpose |
 |---|---|
 | GROQ_API_KEY | Optional AI draft and refinement; required for free-form CLI |
-| SERPAPI_API_KEY | Google Flights, Google Hotels and local places |
+| SERPAPI_API_KEY | Google Flights, Google Hotels, local places and alternate city driving routes |
 | TAVILY_API_KEY | Source-backed destination guidance |
 | OSRM_BASE_URL | Authorized/self-hosted OSRM endpoint for driving estimates |
 | Open-Meteo | Key-free noncommercial demo access; licensed endpoint/key for commercial deployments |
+
+### Preview on a phone (temporary)
+
+With the local server still running, install Cloudflare's tunnel client once:
+
+```powershell
+winget install --id Cloudflare.cloudflared -e
+```
+
+Open another VS Code terminal (restart VS Code after installing if the executable
+is not found) and run:
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+
+Open the generated HTTPS `trycloudflare.com` URL on the phone. It is temporary,
+changes on restart, and only works while both processes run. Anyone with the
+link can access the preview: use test data, do not share it publicly or use
+private accounts or paid search APIs on an uncontrolled preview. For a private
+preview, use VS Code's Ports view with default private visibility (sign-in is
+required on the receiving device). See [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+and [VS Code port forwarding](https://code.visualstudio.com/docs/debugtest/port-forwarding/).
+This is not production hosting.
 
 ### Itinerary and missing-provider behavior
 
@@ -49,8 +73,10 @@ Arrival and departure days stay flexible. Places found through MCP retain their
 source, address and map link when available; other activities are suggestions,
 not verified availability. Prices and live options remain in the provider tabs.
 
-OSRM is strictly optional. Leave `OSRM_BASE_URL` blank for flight trips; the road
-checkbox and dedicated routing search are disabled until configured. Missing
+OSRM is strictly optional. Leave `OSRM_BASE_URL` blank for flight trips. The city road-search tool
+can use Google Maps Directions through your configured SerpApi key instead; if neither is
+configured, it reports that live road metrics are unavailable and can open external map
+directions. The dedicated itinerary geometry tool still requires its own routing server. Missing
 provider keys produce a skipped status, while request failures have their own
 reason and troubleshooting guidance. For development diagnostics, check the server
 logs and `/api/health` (configuration only, not connectivity). The public site does
@@ -103,6 +129,24 @@ configuration, unlike server-side routing credentials. Respect the
 [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) and
 the routing provider's licensing terms. Leaflet's BSD license is bundled
 under `web/assets/vendor/leaflet/LICENSE`.
+
+
+### Road route search and HTTP 404
+
+Give `OSRM_BASE_URL` the base address of an authorized OSRM-compatible server, for example
+`https://your-router.example/osrm`. A copied `/route/v1/driving` or `/table/v1/driving`
+endpoint is normalized so requests do not duplicate the API path. If a provider uses a
+different path prefix, retain that prefix. The URL must not include credentials,
+unrecognized query parameters, or fragments. A 404 can also mean the server's route
+endpoint or reverse proxy is not mounted correctly.
+
+If OSRM is missing or returns an error, the city road-search MCP tool tries the existing
+`SERPAPI_API_KEY` with Google Maps Directions (driving mode only). It exposes provider-returned
+meters and seconds converted to km and estimated driving duration; other travel modes
+and incomplete metrics are rejected. This can consume a SerpApi search credit, so set
+`SERPAPI_ROAD_FALLBACK=0` to disable the fallback. The app never silently uses a public OSRM
+demo or estimates travel duration from straight-line distance. Itinerary map geometry
+and multi-point travel-time matrices still use authorized OSRM/OTP infrastructure.
 
 ## Smart budget management
 
@@ -187,7 +231,7 @@ refinement are preserved.
 - `get_weather_forecast`: current weather and available forecast dates.
 - `search_destination_guides`: sourced travel research.
 - `search_local_places`: attractions, restaurants, parks and museums.
-- `get_driving_route`: authorized OSRM road distance/duration.
+- `get_driving_route`: authorized OSRM or configured SerpApi Directions road distance/duration.
 - `create_itinerary`: deterministic day-by-day skeleton.
 - `calculate_trip_budget`: legacy transparent on-trip allowance for CLI.
 - `build_smart_trip_budget`: reconcile flight and stay search snapshots with planned costs.

@@ -42,6 +42,26 @@ def run():
         assert 1750 <= first_delay <= 3200, ticks
         assert 2750 <= next_delay <= 4200, ticks
         print(f"Hero timing: first {first_delay:.0f}ms, following {next_delay:.0f}ms")
+        expect(page.locator("header .brand")).to_contain_text("VOYAGEGRAPH")
+        expect(page.locator("footer .brand")).to_contain_text("VOYAGEGRAPH")
+        page.goto(BASE + "/routes")
+        page.locator("#search-form [name=origin]").fill("Indore")
+        page.locator("#search-form [name=destination]").fill("Bhopal")
+        page.locator("#search-form button").click()
+        expect(page.locator(".studio-road-route")).to_contain_text("123.4 km")
+        expect(page.locator(".studio-road-route")).to_contain_text("2 h")
+        expect(page.locator(".studio-road-alternatives")).to_contain_text("130.1 km")
+        expect(page.locator(".studio-road-route")).to_contain_text("alternate verified route shown")
+        for width in (390, 320):
+            page.set_viewport_size({"width": width, "height": 850})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), width
+            expect(page.locator("header .brand")).to_be_visible()
+        page.locator("#search-form [name=destination]").fill("Unavailable City")
+        page.locator("#search-form button").click()
+        expect(page.locator(".provider-issue")).to_contain_text("HTTP 404")
+        expect(page.locator(".studio-road-external a")).to_be_visible()
+        assert page.locator(".studio-road-route").count() == 0
+        page.set_viewport_size({"width": 1440, "height": 1000})
         page.goto(BASE + "/plan?destination=Jaipur")
         page.locator("#plan-form button[type=submit]").click()
         expect(page.locator(".studio-timeline")).to_be_visible(timeout=20000)
