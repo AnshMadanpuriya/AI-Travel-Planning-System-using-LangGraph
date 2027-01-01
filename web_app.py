@@ -20,7 +20,9 @@ from pydantic import BaseModel, Field
 from travel_planner.agent import plan_trip
 from travel_planner.budget import build_smart_budget, decimal_number
 from travel_planner.config import Settings
-from travel_planner.itinerary import build_itinerary_cards
+from travel_planner.itinerary import available_places, build_itinerary_cards
+from travel_planner.map_planner import map_plan, matrix_points
+from travel_planner.map_routes import route_modes
 from travel_planner.workspace import (
     Task,
     TripBrief,
@@ -40,6 +42,9 @@ for _asset in (
     "assets/app.js",
     "assets/home-motion.js",
     "assets/budget.js",
+    "assets/map-planner.js",
+    "assets/vendor/leaflet/leaflet.js",
+    "assets/vendor/leaflet/leaflet.css",
     "assets/styles.css",
     "assets/destinations.json",
     "assets/hero-photos.json",
@@ -206,6 +211,29 @@ async def create_plan(payload: PlanRequest):
     async with provider_slots:
         evidence = await fetch_evidence(tasks)
         draft, draft_error = build_itinerary_cards(brief, evidence), None
+        places = available_places(evidence)
+        matrix, points = None, matrix_points(places, evidence)
+        modes = route_modes()
+        optimization_mode = (
+            "walking" if modes["walking"] else "driving" if modes["driving"] else None
+        )
+        if optimization_mode and points and brief.days > 2:
+            # A bounded optional MCP call: its failure never erases the trip.
+            try:
+                async with asyncio.timeout(12):
+                    extra = await fetch_evidence(
+                        [
+                            Task(
+                                "Map optimization",
+                                "get_day_route_matrix",
+                                {"mode": optimization_mode, "points": points},
+                            )
+                        ]
+                    )
+                if extra and extra[0].get("status") == "success":
+                    matrix = extra[0].get("result")
+            except TimeoutError:
+                pass
         if payload.ai_draft:
             try:
                 draft = await synthesize_itinerary(brief, evidence)
@@ -227,16 +255,61 @@ async def create_plan(payload: PlanRequest):
         budget = build_smart_budget(
             brief.budget_inr, brief.reserve_percent, brief.days, brief.travelers, evidence
         )
+    map_snapshot = map_plan(brief, draft, evidence, places, matrix)
     return {
         "brief": asdict(brief),
         "evidence": evidence,
         "budget": budget,
         "draft": draft,
+        "map_plan": map_snapshot,
         "draft_error": draft_error,
         "partial": any(
             item["status"] != "success" and not item.get("optional") for item in evidence
         ),
     }
+
+
+class MapPoint(BaseModel):
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
+class MapRouteRequest(BaseModel):
+    mode: Literal["driving", "walking", "transit"]
+    points: list[MapPoint] = Field(min_length=2, max_length=5)
+    departure_date: date
+    departure_time: str = Field(default="09:00", pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    timezone: str = Field(default="", max_length=100)
+
+
+@app.get("/api/map/config")
+async def map_config():
+    return {
+        "modes": route_modes(),
+        "tile_url": os.getenv("MAP_TILE_URL", "").strip()
+        or "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "tile_attribution": os.getenv("MAP_TILE_ATTRIBUTION", "").strip()[:180],
+    }
+
+
+@app.post("/api/map/route")
+async def map_route(payload: MapRouteRequest):
+    if not route_modes()[payload.mode]:
+        raise HTTPException(503, "This travel mode is not available yet.")
+    if payload.mode == "transit" and payload.departure_date < date.today():
+        raise HTTPException(422, "Choose a current or future day for public transport.")
+    arguments = payload.model_dump(mode="json")
+    async with provider_slots:
+        evidence = await fetch_evidence([Task("Map route", "get_itinerary_route", arguments)])
+    item = evidence[0] if evidence else {}
+    if item.get("status") != "success":
+        raise HTTPException(
+            503, "No verified route returned. Try another mode or check again later."
+        )
+    result = item.get("result") or {}
+    if result.get("mode") != payload.mode or not result.get("geometry"):
+        raise HTTPException(503, "No complete route returned.")
+    return result
 
 
 def require_dates(payload: SearchRequest, *, round_trip: bool = False):

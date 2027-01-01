@@ -33,6 +33,7 @@ def available_places(evidence: list[dict]) -> list[dict]:
                     "name": name[:120],
                     "address": str(place.get("address") or "")[:180],
                     "coordinates": place.get("coordinates"),
+                    "weekly_hours": place.get("weekly_hours") or {},
                     "source": item["result"].get("source") or "Places search",
                 }
             )

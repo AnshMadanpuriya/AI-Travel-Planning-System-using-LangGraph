@@ -82,6 +82,9 @@ def provider_transport(settings: Settings) -> PythonStdioTransport:
         "SERPAPI_API_KEY",
         "TAVILY_API_KEY",
         "OSRM_BASE_URL",
+        "OSRM_WALK_BASE_URL",
+        "OTP_GRAPHQL_URL",
+        "OTP_BEARER_TOKEN",
         "REQUEST_TIMEOUT_SECONDS",
     }
     network_keys = {

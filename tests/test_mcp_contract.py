@@ -19,6 +19,8 @@ EXPECTED_TOOLS = {
     "build_smart_trip_budget",
     "get_exchange_rate",
     "get_driving_route",
+    "get_itinerary_route",
+    "get_day_route_matrix",
     "search_local_places",
 }
 

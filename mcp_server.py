@@ -12,6 +12,8 @@ from dotenv import load_dotenv
 from fastmcp import FastMCP
 
 from travel_planner.budget import build_smart_budget, decimal_number
+from travel_planner.map_planner import weekly_hours
+from travel_planner.map_routes import itinerary_route_data, route_matrix_data
 
 load_dotenv()
 
@@ -331,6 +333,7 @@ def search_hotels_data(
                     "name": property_data.get("name"),
                     "type": property_data.get("type"),
                     "hotel_class": property_data.get("hotel_class"),
+                    "coordinates": property_data.get("gps_coordinates"),
                     "rating": property_data.get("overall_rating"),
                     "reviews": property_data.get("reviews"),
                     "nightly_rate": nightly_rate.get("after_taxes_fees")
@@ -691,6 +694,7 @@ def local_places_data(destination: str, category: str) -> dict[str, Any]:
                     "rating": place.get("rating"),
                     "reviews": place.get("reviews"),
                     "coordinates": place.get("gps_coordinates"),
+                    "weekly_hours": weekly_hours(place.get("operating_hours")),
                 }
                 for place in data.get("local_results", [])[:8]
             ],
@@ -710,6 +714,26 @@ def get_driving_route(origin: str, destination: str) -> dict[str, Any]:
 def search_local_places(destination: str, category: str = "attractions") -> dict[str, Any]:
     """Find current attractions, restaurants, parks or museums with map coordinates."""
     return local_places_data(destination, category)
+
+
+@mcp.tool()
+def get_itinerary_route(
+    mode: str,
+    points: list[dict[str, float]],
+    departure_date: str,
+    departure_time: str = "09:00",
+    timezone: str = "",
+) -> dict[str, Any]:
+    """Get route geometry and travel estimates for ordered attraction and hotel coordinates."""
+    return itinerary_route_data(
+        mode, points, departure_date, departure_time, timezone, min(REQUEST_TIMEOUT, 8)
+    )
+
+
+@mcp.tool()
+def get_day_route_matrix(mode: str, points: list[dict[str, float]]) -> dict[str, Any]:
+    """Return a bounded driving/walking duration matrix from authorized OSRM infrastructure."""
+    return route_matrix_data(mode, points, min(REQUEST_TIMEOUT, 8))
 
 
 if __name__ == "__main__":

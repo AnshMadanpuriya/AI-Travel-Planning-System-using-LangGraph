@@ -33,6 +33,7 @@ jobs:
         run: |
           node --check web/assets/app.js
           node --check web/assets/budget.js
+          node --check web/assets/map-planner.js
           node --test tests/test_budget_ui.mjs
       - name: Unit tests
         run: uv run --locked pytest -q

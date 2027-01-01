@@ -5,8 +5,8 @@ LangGraph, FastMCP and Groq**. Discover destinations using real licensed
 photographs, customize a trip, compare live provider snapshots and inspect the
 evidence returned by independent MCP agents.
 
-The browser calls a same-origin JSON API; it never receives provider keys or
-calls provider APIs directly. The UI is independent of the Python agent layer
+The browser calls a same-origin JSON API for travel providers and receives no
+server-side provider keys. Public map tiles are fetched directly in the browser. The UI is independent of the Python agent layer
 and has no Streamlit dependency.
 
 ## Quick start (Windows / VS Code)
@@ -59,6 +59,50 @@ not display the provider configuration dashboard.
 Never commit an API key. Forecasts are limited to the provider's returned
 horizon, road durations are modelled rather than live traffic, and flight and
 hotel prices are search-time snapshots, not booking guarantees.
+
+## Intelligent map-based itinerary
+
+After generating a trip, open **Map & routes** (also linked from the itinerary).
+The locally bundled Leaflet map shows numbered daily attractions, an all-days
+overview, hotel options with returned coordinates, and a custom map start.
+Tap a stop to focus its pin; choose **Enlarge map** for a larger canvas.
+Desktop uses a split stop-list/map layout, while mobile puts the map above
+the list. Saved trips retain day, mode and selected starting point.
+
+- Nearby attractions are clustered deterministically, with exact ordering of
+  up to two sightseeing stops per full day. Arrival/departure remain flexible.
+  If a configured OSRM duration table is returned, the algorithm considers
+  travel time; otherwise it uses geographic distance. This bounded heuristic
+  is not a full-trip global vehicle-routing solver.
+- Explicit regular weekly opening ranges are honored where returned by the places
+  provider; ambiguous or missing hours are not guessed. Suggested visit times
+  are provisional, not holiday-hour guarantees or actual timed reservations.
+- **Calculate route** calls the MCP routing tool for the selected day. The
+  returned route geometry, per-leg distance and duration are shown on the map.
+  Without a configured provider, dotted lines show only straight-line distance;
+  travel time remains unavailable. The route is one-way from the chosen
+  start through the listed stops (no automatic return to the hotel).
+
+Optional server configuration in `.env`:
+
+| Setting | Purpose |
+|---|---|
+| `OSRM_BASE_URL` | Authorized car-profile OSRM endpoint |
+| `OSRM_WALK_BASE_URL` | Separate authorized foot-profile OSRM endpoint |
+| `OTP_GRAPHQL_URL` | OpenTripPlanner 2.7+ GTFS GraphQL endpoint (e.g. your deployment's `/otp/gtfs/v1`) |
+| `OTP_BEARER_TOKEN` | Optional server-only authentication for OTP |
+| `MAP_TILE_URL` | Authorized public browser raster-tile template, with `{z}/{x}/{y}` |
+| `MAP_TILE_ATTRIBUTION` | Additional provider attribution text |
+
+Use transit only in areas and dates covered by the deployed OTP/GTFS feeds.
+Each transit leg assumes an hour at the previous visit; schedules may change.
+The default OpenStreetMap raster tile service is for policy-compliant,
+low-volume interactive use, not a production SLA. Configure an appropriate
+authorized tile service for public deployment; tile URLs/keys are public browser
+configuration, unlike server-side routing credentials. Respect the
+[OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) and
+the routing provider's licensing terms. Leaflet's BSD license is bundled
+under `web/assets/vendor/leaflet/LICENSE`.
 
 ## Smart budget management
 
