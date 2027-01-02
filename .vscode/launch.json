@@ -2,11 +2,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "VoyageGraph: Streamlit UI",
+      "name": "VoyageGraph: Web frontend",
       "type": "debugpy",
       "request": "launch",
-      "module": "streamlit",
-      "args": ["run", "frontend.py"],
+      "program": "${workspaceFolder}/frontend.py",
       "console": "integratedTerminal",
       "justMyCode": true
     },
@@ -28,4 +27,3 @@
     }
   ]
 }
-

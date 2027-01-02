@@ -1,0 +1,495 @@
+[
+  {
+    "id": "kerala",
+    "name": "Kerala",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Nature",
+    "city": "Alappuzha",
+    "tag": "Backwater escapes",
+    "description": "Slow down with palm-lined waterways, coastal food and lush landscapes.",
+    "things": [
+      "Houseboat and backwater experiences",
+      "Local food and village culture",
+      "Beach and hill-country extensions"
+    ],
+    "credit": "Shameer Thajudeen",
+    "file": "House_Boat,_Alappuzha,_Kerala.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "themes": [
+      "Nature",
+      "Beaches"
+    ],
+    "aliases": [
+      "Alleppey",
+      "Alappuzha",
+      "backwaters"
+    ]
+  },
+  {
+    "id": "london",
+    "name": "London",
+    "country": "United Kingdom",
+    "type": "International",
+    "theme": "Culture",
+    "themes": [
+      "Culture"
+    ],
+    "city": "London",
+    "tag": "Iconic city escapes",
+    "description": "Explore historic landmarks, museums, parks and diverse neighborhoods along the Thames.",
+    "things": [
+      "Westminster landmarks",
+      "Museum collections",
+      "Royal parks"
+    ],
+    "aliases": [
+      "UK",
+      "England",
+      "Big Ben"
+    ],
+    "credit": "Ryan Schwark",
+    "file": "Big_Ben_from_the_Westminster_Bridge.jpg",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  {
+    "id": "jaipur",
+    "name": "Jaipur",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Culture",
+    "city": "Jaipur",
+    "tag": "Royal heritage",
+    "description": "Discover the Pink City through historic architecture, crafts and lively bazaars.",
+    "things": [
+      "Historic palaces and forts",
+      "Traditional crafts and markets",
+      "Rajasthani cuisine"
+    ],
+    "credit": "Rohan Sharma",
+    "file": "Hawa_Mahal_Rajasthan.JPG",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "themes": [
+      "Culture"
+    ],
+    "aliases": [
+      "Rajasthan",
+      "Pink City"
+    ]
+  },
+  {
+    "id": "bali",
+    "name": "Bali",
+    "country": "Indonesia",
+    "type": "International",
+    "theme": "Nature",
+    "city": "Denpasar",
+    "tag": "Tropical discovery",
+    "description": "Explore terraced rice fields, cultural traditions and tropical scenery.",
+    "things": [
+      "Rice terraces",
+      "Temples and cultural experiences",
+      "Coastal relaxation"
+    ],
+    "credit": "Philip Nalangan",
+    "file": "Tegallalang_Rice_Terraces_Bali_1.jpg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "themes": [
+      "Nature",
+      "Culture",
+      "Beaches"
+    ],
+    "aliases": [
+      "Ubud",
+      "Denpasar"
+    ]
+  },
+  {
+    "id": "goa",
+    "name": "Goa",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Beaches",
+    "city": "Goa",
+    "tag": "Coastal retreats",
+    "description": "Find quiet shorelines, heritage neighborhoods and relaxed coastal days.",
+    "things": [
+      "South Goa beaches",
+      "Historic neighborhoods",
+      "Local food and nature"
+    ],
+    "credit": "Manojz Kumar",
+    "file": "Palolem_Beach.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "themes": [
+      "Beaches",
+      "Culture"
+    ],
+    "aliases": [
+      "Palolem",
+      "coast"
+    ]
+  },
+  {
+    "id": "switzerland",
+    "name": "Swiss Alps",
+    "country": "Switzerland",
+    "type": "International",
+    "theme": "Nature",
+    "themes": [
+      "Nature"
+    ],
+    "city": "Lauterbrunnen",
+    "tag": "Alpine valley escapes",
+    "description": "Discover mountain villages, green valleys and waterfall scenery in the Bernese Oberland.",
+    "things": [
+      "Lauterbrunnen valley",
+      "Waterfall views",
+      "Alpine villages"
+    ],
+    "aliases": [
+      "Interlaken",
+      "Lauterbrunnen",
+      "Europe",
+      "Alps"
+    ],
+    "credit": "Weasel707",
+    "file": "LauterbrunnenValley.jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "agra",
+    "name": "Agra",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Culture",
+    "themes": [
+      "Culture"
+    ],
+    "city": "Agra",
+    "tag": "The Taj & Mughal heritage",
+    "description": "Explore marble architecture, riverside views and the rich heritage of the Mughal city.",
+    "things": [
+      "Taj Mahal",
+      "Agra Fort",
+      "Local craft workshops"
+    ],
+    "aliases": [
+      "Uttar Pradesh",
+      "Taj Mahal"
+    ],
+    "credit": "Yann; edited by Jim Carter",
+    "file": "Taj_Mahal_(Edited).jpeg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "maldives",
+    "name": "Maldives",
+    "country": "Maldives",
+    "type": "International",
+    "theme": "Beaches",
+    "themes": [
+      "Beaches",
+      "Nature"
+    ],
+    "city": "Male",
+    "tag": "Turquoise island retreats",
+    "description": "Discover island shores, lagoons and marine habitats across this Indian Ocean archipelago.",
+    "things": [
+      "Beach time",
+      "Marine nature",
+      "Island visits"
+    ],
+    "aliases": [
+      "Malé",
+      "Indian Ocean",
+      "Baa Atoll"
+    ],
+    "credit": "Matt01273",
+    "file": "Royal_Island_beach_and_jetty,_Maldives.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "ladakh",
+    "name": "Ladakh",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Nature",
+    "themes": [
+      "Nature"
+    ],
+    "city": "Leh",
+    "tag": "High-altitude landscapes",
+    "description": "Discover mountain scenery, blue lakes and quiet monasteries. Allow time to acclimatize.",
+    "things": [
+      "Pangong Lake views",
+      "Leh heritage",
+      "Mountain scenery"
+    ],
+    "aliases": [
+      "Leh",
+      "Himalayas",
+      "Pangong Tso"
+    ],
+    "credit": "Addy6697",
+    "file": "1_Pangong_lake.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "paris",
+    "name": "Paris",
+    "country": "France",
+    "type": "International",
+    "theme": "Culture",
+    "themes": [
+      "Culture"
+    ],
+    "city": "Paris",
+    "tag": "Art & timeless streets",
+    "description": "Explore remarkable architecture, art collections, gardens and the banks of the Seine.",
+    "things": [
+      "Eiffel Tower views",
+      "Art museums",
+      "Seine river walks"
+    ],
+    "aliases": [
+      "Eiffel Tower",
+      "Europe"
+    ],
+    "credit": "Iain MacFadzean",
+    "file": "Tower,_Paris,_France.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "andaman",
+    "name": "Andaman Islands",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Beaches",
+    "themes": [
+      "Beaches",
+      "Nature"
+    ],
+    "city": "Port Blair",
+    "tag": "Island adventures",
+    "description": "Enjoy tropical shores, clear waters and island communities across the archipelago.",
+    "things": [
+      "Radhanagar Beach",
+      "Island nature",
+      "Port Blair heritage"
+    ],
+    "aliases": [
+      "Havelock",
+      "Swaraj Dweep",
+      "Andaman and Nicobar",
+      "Sri Vijaya Puram"
+    ],
+    "credit": "Pinaki HK Ghosh",
+    "file": "Radhanagar_Beach.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "vietnam",
+    "name": "Vietnam",
+    "country": "Vietnam",
+    "type": "International",
+    "theme": "Culture",
+    "city": "Ha Long",
+    "tag": "Beyond the familiar",
+    "description": "Discover dramatic limestone bays, markets and regional cuisine.",
+    "things": [
+      "Ha Long Bay scenery",
+      "Local markets and food",
+      "Historic towns and culture"
+    ],
+    "credit": "Vyacheslav Argenberg",
+    "file": "Vietnam,_Ha_Long_Bay.jpg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "themes": [
+      "Nature",
+      "Culture"
+    ],
+    "aliases": [
+      "Ha Long Bay",
+      "Halong Bay"
+    ]
+  },
+  {
+    "id": "udaipur",
+    "name": "Udaipur",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Culture",
+    "themes": [
+      "Culture",
+      "Nature"
+    ],
+    "city": "Udaipur",
+    "tag": "The city of lakes",
+    "description": "Discover lakeside palaces, historic streets and peaceful views across Lake Pichola.",
+    "things": [
+      "City Palace",
+      "Lake Pichola",
+      "Craft markets"
+    ],
+    "aliases": [
+      "Rajasthan",
+      "Lake City"
+    ],
+    "credit": "Ankit Srivastava",
+    "file": "City_Palace_Udaipur.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "japan",
+    "name": "Mount Fuji",
+    "country": "Japan",
+    "type": "International",
+    "theme": "Nature",
+    "themes": [
+      "Nature",
+      "Culture"
+    ],
+    "city": "Fujiyoshida",
+    "tag": "Mountain & seasonal beauty",
+    "description": "Discover views of Mount Fuji, lakeside landscapes and cultural sights in the surrounding area.",
+    "things": [
+      "Chureito Pagoda viewpoint",
+      "Lake scenery",
+      "Local cultural sites"
+    ],
+    "aliases": [
+      "Japan",
+      "Fuji",
+      "Fujiyoshida",
+      "Yamanashi"
+    ],
+    "credit": "Manishprabhune",
+    "file": "Chureito_Pagoda_and_Mount_Fuji.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "kashmir",
+    "name": "Kashmir",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Nature",
+    "themes": [
+      "Nature",
+      "Culture"
+    ],
+    "city": "Srinagar",
+    "tag": "Lakes & mountain valleys",
+    "description": "Explore gardens, lake scenery and mountain landscapes around Srinagar.",
+    "things": [
+      "Dal Lake",
+      "Mughal gardens",
+      "Local crafts"
+    ],
+    "aliases": [
+      "Srinagar",
+      "Jammu and Kashmir",
+      "Dal Lake"
+    ],
+    "credit": "Kundra95",
+    "file": "Dal_Lake,_Kashmir.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "phuket",
+    "name": "Phuket",
+    "country": "Thailand",
+    "type": "International",
+    "theme": "Beaches",
+    "themes": [
+      "Beaches",
+      "Nature"
+    ],
+    "city": "Phuket",
+    "tag": "Tropical coastline",
+    "description": "Explore dramatic coastal viewpoints, beaches and the historic streets of Phuket Old Town.",
+    "things": [
+      "Coastal viewpoints",
+      "Old Town",
+      "Beach walks"
+    ],
+    "aliases": [
+      "Thailand",
+      "Karon",
+      "Kata"
+    ],
+    "credit": "Bennypc",
+    "file": "Phuket_Aerial.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": "varanasi",
+    "name": "Varanasi",
+    "country": "India",
+    "type": "Domestic",
+    "theme": "Culture",
+    "themes": [
+      "Culture"
+    ],
+    "city": "Varanasi",
+    "tag": "Life along the Ganges",
+    "description": "Discover the riverside ghats, historic lanes and living traditions of this ancient city.",
+    "things": [
+      "Ganges ghats",
+      "Historic architecture",
+      "Local cuisine"
+    ],
+    "aliases": [
+      "Banaras",
+      "Kashi",
+      "Uttar Pradesh"
+    ],
+    "credit": "Pushpendra Gautam",
+    "file": "Varanasi_ghat.jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": "seychelles",
+    "name": "Seychelles",
+    "country": "Seychelles",
+    "type": "International",
+    "theme": "Beaches",
+    "themes": [
+      "Beaches",
+      "Nature"
+    ],
+    "city": "La Digue",
+    "tag": "Granite shores & blue seas",
+    "description": "Discover quiet coves, coastal landscapes and the distinctive granite scenery of La Digue.",
+    "things": [
+      "Anse Source d’Argent",
+      "Coastal nature",
+      "Island villages"
+    ],
+    "aliases": [
+      "La Digue",
+      "Indian Ocean"
+    ],
+    "credit": "Taktilis",
+    "file": "Anse_Source_d'Argent,_La_Digue,_Seychelles.jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  }
+]
