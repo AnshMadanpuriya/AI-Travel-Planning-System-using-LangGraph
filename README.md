@@ -112,6 +112,15 @@ After generating a trip, open **Map & routes** (also linked from the itinerary).
 The locally bundled Leaflet map shows numbered daily attractions, an all-days
 overview, hotel options with returned coordinates, and a custom map start.
 Tap a stop to focus its pin; choose **Enlarge map** for a larger canvas.
+**Open in Google Maps** opens the selected day, including its hotel/custom start
+and mapped stops in order, in a new browser tab or supported Maps mobile app.
+Individual attraction and stay links use provider coordinates where available;
+unlocated named places use a Google Maps text search. The selected walking,
+driving or public transport mode is included. Long routes are split into
+mobile-compatible parts, and public transport uses individual legs. No Google
+Maps API key is needed for these external links. Google calculates the route
+when the traveler opens the link; its live directions are not imported into
+the in-app Leaflet map. See [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started).
 Desktop uses a split stop-list/map layout, while mobile puts the map above
 the list. Saved trips retain day, mode and selected starting point.
 

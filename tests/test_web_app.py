@@ -68,6 +68,7 @@ def test_frontend_assets_have_build_version_and_revalidation():
         "home-motion.js",
         "budget.js",
         "map-planner.js",
+        "google-maps.js",
         "vendor/leaflet/leaflet.js",
         "vendor/leaflet/leaflet.css",
         "styles.css",

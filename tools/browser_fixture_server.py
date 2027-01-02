@@ -33,6 +33,20 @@ async def fake_fetch(tasks, **kwargs):
                     },
                 ],
             }
+        elif t.tool == "search_hotels":
+            result = {
+                "source": "Smoke fixture",
+                "hotels": [
+                    {
+                        "name": "Fixture Hotel",
+                        "coordinates": {"latitude": 26.90, "longitude": 75.80},
+                        "nightly_rate_value": 3500,
+                        "total_rate_value": 14000,
+                        "nightly_rate": "₹3,500",
+                        "total_rate": "₹14,000",
+                    },
+                ],
+            }
         elif t.tool == "get_weather_forecast":
             result = {
                 "source": "Smoke fixture",

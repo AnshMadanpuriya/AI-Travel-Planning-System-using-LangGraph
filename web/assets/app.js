@@ -12,6 +12,7 @@ const loadMap = () => import(mapUrl.href);
 const moduleUrl = name => {const url=new URL(name,import.meta.url);url.search=assetVersion;return url.href};
 const {createStudio,mountAccount,mountComparison,mountShareDialog,studioRequest}=await import(moduleUrl('./studio.js'));
 const {travelLabel,missingTravelOption,availableSources}=await import(moduleUrl('./travel-results.js'));
+const {googleMapsPlaceLink,googleMapsDirectionsUrl,googleMapsAnchor}=await import(moduleUrl('./google-maps.js'));
 const studio=createStudio();
 const loadEditor=()=>import(moduleUrl('./trip-editor.js'));
 const loadPdf=()=>import(moduleUrl('./trip-pdf.js'));
@@ -216,22 +217,20 @@ function searchPage(kind){
 }
 function source(data){return data.source?'<p class="source">'+esc(data.source)+' · Checked '+esc(data.checked_at_utc||'at search time')+'</p>':''}
 function safeAnchor(url,label){const good=sourceLink(url);return good?'<a href="'+esc(good)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' ↗</a>':''}
-function mapLink(lat,lon){return (typeof lat==='number'&&typeof lon==='number'&&Math.abs(lat)<=90&&Math.abs(lon)<=180)?safeAnchor('https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=14/'+lat+'/'+lon,'View on map'):''}
+function mapLink(place,context=''){return googleMapsPlaceLink(place,context)}
 function drivingDuration(minutes){
  if(typeof minutes!=='number'||!Number.isFinite(minutes)||minutes<0)return '—';
  const rounded=Math.round(minutes),hours=Math.floor(rounded/60),rest=rounded%60;
  return hours?hours+' h'+(rest?' '+rest+' min':''):rest+' min';
 }
 function routeDirectionsLink(origin,destination){
- if(typeof origin!=='string'||typeof destination!=='string'||!origin.trim()||!destination.trim())return '';
- const query=new URLSearchParams({api:'1',origin,destination,travelmode:'driving'});
- return safeAnchor('https://www.google.com/maps/dir/?'+query,'Open driving directions');
+ return googleMapsAnchor(googleMapsDirectionsUrl(origin,destination,'driving'),'Open driving directions in Google Maps');
 }
 function renderDrivingRoute(d,item){
  const origin=d.origin?.name||item.arguments?.origin,destination=d.destination?.name||item.arguments?.destination;
  const distance=typeof d.distance_km==='number'&&Number.isFinite(d.distance_km)?new Intl.NumberFormat('en-IN',{maximumFractionDigits:1}).format(d.distance_km)+' km':'—';
  const alternatives=Array.isArray(d.alternatives)?d.alternatives.filter(r=>r&&typeof r.distance_km==='number'&&Number.isFinite(r.distance_km)&&typeof r.duration_minutes==='number').slice(0,2):[];
- const maps=[mapLink(d.origin?.latitude,d.origin?.longitude),mapLink(d.destination?.latitude,d.destination?.longitude)];
+ const maps=[mapLink(d.origin||origin),mapLink(d.destination||destination)];
  return '<article class="studio-road-route"><div class="studio-road-head"><div><span class="studio-road-label">Driving route</span><h3>'+esc(origin)+' → '+esc(destination)+'</h3>'+(d.via?'<p>Via '+esc(d.via)+'</p>':'')+'</div>'+routeDirectionsLink(origin,destination)+'</div><div class="studio-road-metrics"><div><small>Road distance</small><strong>'+esc(distance)+'</strong></div><div><small>Estimated drive</small><strong>'+esc(drivingDuration(d.duration_minutes))+'</strong></div></div>'+(d.provider_notice?'<p class="studio-road-note">'+'An alternative travel data source was used.'+'</p>':'')+(maps.some(Boolean)?'<div class="studio-road-links">'+(maps[0]?'<span>Origin: '+maps[0]+'</span>':'')+(maps[1]?'<span>Destination: '+maps[1]+'</span>':'')+'</div>':'')+(alternatives.length?'<div class="studio-road-alternatives"><h4>Other returned routes</h4>'+alternatives.map((r,i)=>'<div><span>'+esc(r.via||'Alternative '+(i+1))+'</span><strong>'+esc(r.distance_km)+' km · '+esc(drivingDuration(r.duration_minutes))+'</strong></div>').join('')+'</div>':'')+'</article>';
 }
 function weatherName(code){
@@ -255,9 +254,9 @@ function renderAgent(item){
  case 'search_flights':
   html+=(d.offers||[]).map(o=>card('<div class="result-row"><div><h3>'+esc((o.airlines||[]).join(', ')||'Airline not provided')+'</h3><p>'+esc(o.departure?.id)+' → '+esc(o.arrival?.id)+' · '+esc(o.stops)+' stops · '+esc(o.duration_minutes)+' min</p><p>'+esc(o.departure?.time)+' → '+esc(o.arrival?.time)+'</p></div><div class="price">'+esc(textMoney(o.price_inr))+'</div></div>')).join('')||'<p class="muted">No flight offers were returned.</p>';break;
  case 'search_hotels':
-  html+=(d.hotels||[]).map(o=>card('<div class="result-row"><div><h3>'+esc(o.name)+'</h3><p>Rating: '+esc(o.rating)+' · Reviews: '+esc(o.reviews)+'</p><p>'+esc((o.amenities||[]).join(', ')||'Amenities not provided')+'</p></div><div><div class="price">'+esc(o.nightly_rate)+'</div><p>Per night · total '+esc(o.total_rate)+'</p></div></div>')).join('')||'<p class="muted">No stays returned.</p>';break;
+  html+=(d.hotels||[]).map(o=>card('<div class="result-row"><div><h3>'+esc(o.name)+'</h3><p>Rating: '+esc(o.rating)+' · Reviews: '+esc(o.reviews)+'</p><p>'+esc((o.amenities||[]).join(', ')||'Amenities not provided')+'</p>'+mapLink(o,item.arguments?.destination||d.destination)+'</div><div><div class="price">'+esc(o.nightly_rate)+'</div><p>Per night · total '+esc(o.total_rate)+'</p></div></div>')).join('')||'<p class="muted">No stays returned.</p>';break;
  case 'search_local_places':
-  html+=(d.places||[]).map(o=>card('<h3>'+esc(o.name)+'</h3><p>'+esc(o.address)+'</p><p>Rating: '+esc(o.rating)+' · Reviews: '+esc(o.reviews)+'</p>'+mapLink(o.coordinates?.latitude,o.coordinates?.longitude))).join('')||'<p class="muted">No matching places returned.</p>';break;
+  html+=(d.places||[]).map(o=>card('<h3>'+esc(o.name)+'</h3><p>'+esc(o.address)+'</p><p>Rating: '+esc(o.rating)+' · Reviews: '+esc(o.reviews)+'</p>'+mapLink(o,item.arguments?.destination))).join('')||'<p class="muted">No matching places returned.</p>';break;
  case 'search_destination_guides':
   html+=(d.results||[]).map(o=>card('<h3>'+esc(o.title)+'</h3><p>'+esc(o.snippet)+'</p>'+safeAnchor(o.url,'Read source'))).join('')||'<p class="muted">No research results returned.</p>';break;
  case 'get_weather_forecast':

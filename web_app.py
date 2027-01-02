@@ -108,6 +108,7 @@ for _asset in (
     "assets/home-motion.js",
     "assets/budget.js",
     "assets/map-planner.js",
+    "assets/google-maps.js",
     "assets/studio.js",
     "assets/travel-results.js",
     "assets/trip-editor.js",

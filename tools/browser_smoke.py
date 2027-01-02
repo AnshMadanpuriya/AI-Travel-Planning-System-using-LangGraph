@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -74,6 +75,44 @@ def run():
         expect(page.locator(".trip-live-preview")).to_be_visible(timeout=5000)
         expect(page.locator(".studio-timeline")).to_be_visible(timeout=20000)
         expect(page.locator(".studio-compact-map .leaflet-container")).to_be_visible(timeout=20000)
+        # Google Maps is available even when no in-app routing provider is configured.
+        page.locator('[data-tab="4"]').click()
+        expect(page.locator(".map-workspace")).to_be_visible()
+        expect(page.locator(".map-google-button").first).to_be_visible()
+        day_buttons = page.locator('.map-daybar [data-day]:not([data-day="-1"])')
+        for i in range(day_buttons.count()):
+            day_buttons.nth(i).click()
+            if page.locator(".map-stop-entry").count():
+                break
+        expect(page.locator(".map-stop-entry .google-map-link").first).to_be_visible()
+        page.locator('[data-map="base"]').select_option("stays-0")
+        expect(page.locator(".map-start .google-map-link")).to_be_visible()
+        for mode in ("walking", "driving", "transit"):
+            page.locator(f'[data-mode="{mode}"]').click()
+            external = page.locator(".map-google-button").first
+            expect(external).to_be_visible()
+            url = urlparse(external.get_attribute("href"))
+            assert url.netloc == "www.google.com" and url.path == "/maps/dir/"
+            query = parse_qs(url.query)
+            assert query["api"] == ["1"] and query["travelmode"] == [mode]
+            assert query["origin"] == ["26.9,75.8"]
+            assert query["destination"]
+            if mode == "transit":
+                assert "waypoints" not in query
+            expect(external).to_have_attribute("target", "_blank")
+            expect(external).to_have_attribute("rel", "noopener noreferrer")
+        for width in (390, 320):
+            page.set_viewport_size({"width": width, "height": 850})
+            expect(page.locator(".map-google-button").first).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), width
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.locator('[data-day="-1"]').click()
+        assert (
+            urlparse(page.locator(".map-google-button").first.get_attribute("href")).path
+            == "/maps/search/"
+        )
+        page.locator('[data-tab="0"]').click()
+        expect(page.locator(".studio-timeline")).to_be_visible()
         activities = page.locator(".studio-activity")
         first = activities.first.locator("h4").inner_text()
         activities.first.locator('[data-act="down"]').click()
