@@ -366,6 +366,12 @@ use; consult [Open-Meteo's terms](https://open-meteo.com/en/terms) for productio
 
 ### Deployment requirements and QA
 
+For a portable single-server container setup, see [Deployment guide](docs/DEPLOYMENT.md).
+The Docker image serves the existing frontend and API, starts MCP internally, and persists
+accounts and saved trips in a named volume. Docker Compose defaults to loopback access; an
+authorized administrator must configure public HTTPS ingress before going live.
+
+
 The account API uses a SQLite database with hashed passwords, expiring hashed session/share
 tokens, same-origin JSON writes, request throttles and ownership checks. Deploy one service
 instance with a persistent, backed-up volume. Set `VOYAGEGRAPH_DB_PATH` to that volume's

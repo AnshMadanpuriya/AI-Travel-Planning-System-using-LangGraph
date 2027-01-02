@@ -1,0 +1,35 @@
+name: voyagegraph
+services:
+  app:
+    build:
+      context: .
+    init: true
+    restart: unless-stopped
+    # The local port stays private. A trusted HTTPS ingress on the host
+    # should be the only public entrypoint.
+    ports:
+      - "127.0.0.1:${VOYAGEGRAPH_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      VOYAGEGRAPH_DB_PATH: /data/studio.sqlite3
+      VOYAGEGRAPH_SECURE_COOKIE: "${VOYAGEGRAPH_SECURE_COOKIE:-0}"
+      FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+    volumes:
+      - trip-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 130s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  trip-data:

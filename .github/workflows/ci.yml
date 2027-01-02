@@ -62,3 +62,26 @@ jobs:
             sleep 1
           done
           uv run --locked --with playwright python -m tools.browser_smoke
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and start production-shaped container
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 180
+      - name: Check frontend, ready endpoint, and real MCP subprocess
+        run: docker compose exec -T app python -m tools.deployment_smoke --fixture-account register
+      - name: Verify saved account survives a restart
+        run: |
+          docker compose restart app
+          docker compose up -d --wait --wait-timeout 180
+          docker compose exec -T app python -m tools.deployment_smoke --fixture-account login
+      - name: Collect logs on failure
+        if: failure()
+        run: docker compose logs app
+      - name: Remove disposable CI containers and volume
+        if: always()
+        run: docker compose down --volumes

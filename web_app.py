@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import sqlite3
 import time
 from dataclasses import asdict
 from datetime import UTC, date, datetime
@@ -27,6 +28,7 @@ from travel_planner.config import Settings
 from travel_planner.itinerary import available_places, build_itinerary_cards
 from travel_planner.map_planner import map_plan, matrix_points
 from travel_planner.map_routes import road_search_available, route_modes
+from travel_planner.studio import database
 from travel_planner.studio import router as studio_router
 from travel_planner.workspace import (
     Task,
@@ -274,6 +276,23 @@ async def health():
         },
         "note": "Configuration only, not a provider connectivity check.",
     }
+
+
+@app.get("/api/ready")
+def readiness():
+    # Check the local durable store without calling billed/external APIs.
+    # This deliberately says nothing about third-party provider connectivity.
+    try:
+        with database() as db:
+            db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone()
+    except (OSError, sqlite3.Error) as error:
+        logger.warning("Account store readiness failed (%s)", type(error).__name__)
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready"},
+            headers={"Cache-Control": "no-store"},
+        )
+    return JSONResponse(content={"status": "ready"}, headers={"Cache-Control": "no-store"})
 
 
 def validated_trip(payload: PlanRequest) -> tuple[TripBrief, list[Task]]:

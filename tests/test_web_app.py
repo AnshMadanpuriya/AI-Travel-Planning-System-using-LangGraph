@@ -159,6 +159,27 @@ def test_health_hides_credentials(monkeypatch):
     assert "test-private-key" not in response.text
 
 
+def test_readiness_checks_persistent_store(monkeypatch, tmp_path):
+    db = tmp_path / "data" / "studio.sqlite3"
+    monkeypatch.setenv("VOYAGEGRAPH_DB_PATH", str(db))
+    response = client.get("/api/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready"}
+    assert response.headers["cache-control"] == "no-store"
+    assert db.is_file()
+
+
+def test_readiness_failure_is_neutral(monkeypatch, tmp_path):
+    directory = tmp_path / "protected-db"
+    directory.mkdir()
+    # SQLite cannot open a directory as a database.
+    monkeypatch.setenv("VOYAGEGRAPH_DB_PATH", str(directory))
+    response = client.get("/api/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "not_ready"}
+    assert str(directory) not in response.text
+
+
 def test_trip_planner_routes_and_partial_data(monkeypatch):
     async def fake_fetch(tasks, **kwargs):
         return [
